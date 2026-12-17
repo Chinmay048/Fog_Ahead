@@ -1,0 +1,130 @@
+export const SCHEMA_VERSION = "1.0" as const;
+
+export type Position = [lon: number, lat: number];
+export type IsoUtc = string;              // "2026-12-18T01:30:00Z"
+export type DataMode = "live" | "recorded" | "synthetic";
+export type RouteSource = "amazon-location-routes-v2" | "osrm" | "predefined";
+export type EtaMethod = "routing-spans" | "distance-proportional";
+
+export type VisibilityBand =
+  | "lt200" | "m200_500" | "m500_1000" | "m1000_5000" | "ge5000";
+export type SegmentBand = VisibilityBand | "unknown";
+export type ForecastStatus =
+  | "ok" | "null_value" | "out_of_window" | "stale" | "malformed" | "missing";
+
+export type WarningCode =
+  | "PARTIAL_COVERAGE" | "ETA_APPROXIMATED" | "FORECAST_STALE"
+  | "ROUTE_PREDEFINED" | "SAMPLE_DATA" | "GRID_COARSER_THAN_SAMPLING"
+  | "MODEL_RUN_TIME_UNAVAILABLE" | "COMPARISON_SUPPRESSED";
+
+export type ErrorCode =
+  | "INVALID_REQUEST" | "UNKNOWN_PLACE" | "DEPARTURE_OUT_OF_RANGE"
+  | "ROUTING_UNAVAILABLE" | "FORECAST_UNAVAILABLE" | "UPSTREAM_TIMEOUT"
+  | "RATE_LIMITED" | "SAMPLE_NOT_AVAILABLE" | "INTERNAL";
+
+export interface AnalyzeRequest {
+  schemaVersion: "1.0";
+  originId: string;                    // curated place id
+  destinationId: string;
+  departures: [IsoUtc, IsoUtc];        // exactly two, distinct
+  dataMode?: DataMode;                 // default "live"; "recorded"/"synthetic" only when user opened sample
+  options?: { sampleIntervalM?: number };  // bounded server-side
+}
+
+export interface Warning { code: WarningCode; message: string; }
+export interface ApiError { code: ErrorCode; message: string; retryable: boolean; details?: Record<string, unknown>; }
+export interface ErrorResponse { schemaVersion: "1.0"; requestId: string; error: ApiError; }
+
+export interface Place { id: string; name: string; position: Position; }
+
+export interface RouteSegment {
+  id: string;                          // stable: `${routeId}-s${index.toString().padStart(3,"0")}`
+  index: number;
+  startM: number; endM: number; lengthM: number;
+  midpoint: Position;
+  geometry: { type: "LineString"; coordinates: Position[] };
+}
+
+export interface RouteInfo {
+  routeId: string;                     // e.g. "delhi-agra-v1"
+  source: RouteSource;
+  sourceLabel: string;                 // "Amazon Location Service Routes (CalculateRoutes)" / attribution text
+  calculatedAtUtc: IsoUtc | null;
+  etaMethod: EtaMethod;
+  totalDistanceM: number;
+  totalDurationS: number;
+  geometry: { type: "LineString"; coordinates: Position[] };
+  segments: RouteSegment[];            // identical for both departures
+  attribution: string;
+}
+
+export interface ForecastProvenance {
+  mode: DataMode;
+  provider: string;                    // "open-meteo" | "fixture"
+  endpoint: string;                    // base URL actually used, no secrets
+  model: string | null;
+  variable: "visibility";
+  unit: "m";
+  fetchedAtUtc: IsoUtc;                // when our server fetched it
+  modelRunTimeUtc: IsoUtc | null;      // ONLY if provider supplies it; never infer from fetch time
+  validFromUtc: IsoUtc | null;
+  validToUtc: IsoUtc | null;
+  gridNote: string | null;             // e.g. "requested vs returned grid offsets up to X km"
+  attribution: string;
+  recordedProvenance?: { capturedAtUtc: IsoUtc; note: string }; // required when mode is "recorded"
+}
+
+export interface SegmentAssessment {
+  segmentId: string;
+  etaMidpointUtc: IsoUtc;
+  status: ForecastStatus;
+  band: SegmentBand;                   // "unknown" iff status !== "ok"
+  visibilityM: number | null;          // null unless status === "ok"
+  forecastValidUtc: IsoUtc | null;     // the matched hour
+  matchOffsetMin: number | null;       // |eta - matched hour| in minutes
+  gridPosition: Position | null;       // returned grid point, if provider supplies
+}
+
+export interface DepartureTotals {
+  totalM: number;
+  byBandM: Record<SegmentBand, number>;   // includes "unknown"; sums to totalM within toleranceM
+  knownM: number;
+  unknownM: number;
+  coverage: number;                       // knownM / totalM, 0..1
+  lowerVisibilityM: number;               // lt200 + m200_500 + m500_1000
+  segmentsEvaluated: number;
+}
+
+export interface DepartureResult {
+  departureUtc: IsoUtc;
+  departureIstLabel: string;              // "Fri 18 Dec, 07:00 IST" (display aid)
+  arrivalUtc: IsoUtc;
+  assessments: SegmentAssessment[];       // one per route.segments, same order
+  totals: DepartureTotals;
+}
+
+export type ComparisonVerdict =
+  | "A_lower_forecast_exposure" | "B_lower_forecast_exposure"
+  | "no_material_difference" | "suppressed_insufficient_coverage";
+
+export interface Comparison {
+  verdict: ComparisonVerdict;
+  lowerVisibilityDeltaM: number;          // A minus B, signed
+  coverageA: number; coverageB: number;
+  reasons: string[];                      // human-readable
+}
+
+export interface AnalyzeResponse {
+  schemaVersion: "1.0";
+  requestId: string;
+  dataMode: DataMode;
+  origin: Place; destination: Place;
+  route: RouteInfo;
+  forecast: ForecastProvenance;
+  config: { bandsM: Record<VisibilityBand, [number, number | null]>; sampleIntervalM: number; maxSamples: number; toleranceM: number; matchToleranceMin: number; staleAfterMin: number };
+  departures: [DepartureResult, DepartureResult];
+  comparison: Comparison;
+  warnings: Warning[];
+  limitations: string[];                  // fixed wording list, see 6.4
+  timing: { totalMs: number; routingMs: number | null; forecastMs: number | null; engineMs: number };
+}

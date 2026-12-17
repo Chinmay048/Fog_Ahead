@@ -1,0 +1,15 @@
+{
+  "name": "@fogahead/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fogahead/contracts": "*",
+    "@fogahead/engine": "*"
+  }
+}

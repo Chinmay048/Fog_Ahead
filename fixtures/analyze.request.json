@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "1.0",
+  "originId": "delhi-kashmere-gate",
+  "destinationId": "agra-fort",
+  "departures": [
+    "2026-12-18T00:30:00Z",
+    "2026-12-18T04:30:00Z"
+  ],
+  "dataMode": "synthetic"
+}
