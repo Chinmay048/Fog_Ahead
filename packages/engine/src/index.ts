@@ -286,6 +286,12 @@ export function planSamples(route: NormalizedRoute, cfg: EngineConfig): PlanSamp
       message: "Using predefined route geometry.",
     });
   }
+  if (distanceDiscrepancyFraction > (0.02 + 1e-12)) {
+    warnings.push({
+      code: "DISTANCE_DISCREPANCY",
+      message: "Provider route distance differs from the Haversine distance by more than 2%; provider distance is retained.",
+    });
+  }
 
   return {
     segments,
@@ -554,6 +560,12 @@ export function evaluate(args: {
   const pointBySegment = new Map<string, ForecastPoint>();
   const distinctGridCells = new Set<string>();
   for (const pt of forecast.points) {
+    if (pointBySegment.has(pt.segmentId)) {
+      throw new EngineError(
+        "INVALID_REQUEST",
+        `Duplicate forecast point for segmentId "${pt.segmentId}".`
+      );
+    }
     pointBySegment.set(pt.segmentId, pt);
     if (pt.grid) {
       distinctGridCells.add(`${pt.grid[0].toFixed(5)},${pt.grid[1].toFixed(5)}`);
