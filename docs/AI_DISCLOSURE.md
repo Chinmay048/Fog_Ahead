@@ -7,3 +7,5 @@
 | Antigravity (Gemini 4 Hydrogen) | Add --weather-only smoke test mode to apps/api/scripts/capture.ts | 2026-12-17 |
 | Antigravity (Gemini 4 Hydrogen) | Document measured Open-Meteo smoke test evidence in docs/PROVIDERS.md | 2026-12-17 |
 | Antigravity (Gemini 4 Hydrogen) | Add apps/api/scripts/explore-hours.ts and explore script | 2026-12-17 |
+| Copilot SDK in VS Code | Repository inspection, frontend implementation, builds/tests, and browser visual verification | 2026-12-17 |
+| Copilot SDK in VS Code | Dashboard polish: map prominence, full language toggle, responsive/accessibility, fixture comparison tests | 2026-12-17 |
