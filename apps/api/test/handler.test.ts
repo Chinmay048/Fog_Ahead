@@ -142,11 +142,22 @@ describe("lambda handler", () => {
     const { handler, resolveRouteFn } = makeLiveDeps();
     const syn = await handler(postAnalyze({ ...REQUEST_FIXTURE, dataMode: "synthetic" }));
     expect(syn.statusCode).toBe(200);
+    expect((JSON.parse(syn.body) as AnalyzeResponse).warnings.some((w) => w.code === "SAMPLE_DATA")).toBe(true);
     expect(resolveRouteFn).not.toHaveBeenCalled();
 
     const rec = await handler(postAnalyze({ ...REQUEST_FIXTURE, dataMode: "recorded" }));
     expect(rec.statusCode).toBe(404);
     expect((JSON.parse(rec.body) as ErrorResponse).error.code).toBe("SAMPLE_NOT_AVAILABLE");
+
+    // Ensure handler injects SAMPLE_DATA if a recorded fixture omits it
+    const recHandler = createHandler({
+      nowUtc: () => NOW,
+      loadFixtureFn: () => ({ ...MOCK_FIXTURE, warnings: [] }),
+      logFn: () => {},
+    });
+    const recOk = await recHandler(postAnalyze({ ...REQUEST_FIXTURE, dataMode: "recorded" }));
+    expect(recOk.statusCode).toBe(200);
+    expect((JSON.parse(recOk.body) as AnalyzeResponse).warnings.some((w) => w.code === "SAMPLE_DATA")).toBe(true);
   });
 
   it("handles partial forecast with PARTIAL_COVERAGE warning", async () => {
@@ -188,6 +199,7 @@ describe("lambda handler", () => {
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body) as AnalyzeResponse;
     expect(body.warnings.some((w) => w.code === "PARTIAL_COVERAGE")).toBe(true);
+    expect(body.warnings.some((w) => w.code === "COMPARISON_SUPPRESSED")).toBe(true);
     expect(body.comparison.verdict).toBe("suppressed_insufficient_coverage");
   });
 
@@ -241,7 +253,7 @@ describe("lambda handler", () => {
 
     // Malformed events never throw (50 fuzzed inputs)
     const fuzzed = Array.from({ length: 50 }, (_, i) => {
-      switch (i % 5) {
+      switch (i % 10) {
         case 0:
           return null;
         case 1:
@@ -250,6 +262,16 @@ describe("lambda handler", () => {
           return { rawPath: "/v1/analyze", requestContext: { http: { method: "POST" } }, body: "{bad" + i };
         case 3:
           return { rawPath: "/v1/analyze", isBase64Encoded: true, requestContext: { http: { method: "POST" } }, body: "!!!" };
+        case 4:
+          return { rawPath: 123, httpMethod: 456, requestContext: { requestId: 789, http: { method: null } } };
+        case 5:
+          return [1, 2, 3];
+        case 6:
+          return { rawPath: "/v1/analyze", httpMethod: "POST", body: 12345, requestContext: "bad" };
+        case 7:
+          return { rawPath: "/v1/analyze", isBase64Encoded: true, httpMethod: "POST", body: null };
+        case 8:
+          return { rawPath: "/v1/health", httpMethod: "DELETE" };
         default:
           return { rawPath: `/v1/unknown-${i}`, requestContext: { http: { method: "GET" } } };
       }

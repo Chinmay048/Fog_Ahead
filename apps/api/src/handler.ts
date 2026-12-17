@@ -113,9 +113,12 @@ export function createHandler(deps: HandlerDeps = {}) {
   return async function handleEvent(event: unknown): Promise<HttpApiV2Result> {
     const startMs = nowMsFn();
     const ev = (event && typeof event === "object" ? event : {}) as HttpApiV2Event;
-    const requestId = ev.requestContext?.requestId || randomUUID();
-    const method = (ev.requestContext?.http?.method ?? ev.httpMethod ?? "").toUpperCase();
-    const rawPath = ev.rawPath ?? ev.requestContext?.http?.path ?? ev.path ?? "";
+    const reqIdRaw = ev.requestContext?.requestId;
+    const requestId = typeof reqIdRaw === "string" && reqIdRaw.length > 0 ? reqIdRaw : randomUUID();
+    const methodRaw = ev.requestContext?.http?.method ?? ev.httpMethod ?? "";
+    const method = typeof methodRaw === "string" ? methodRaw.toUpperCase() : "";
+    const rawPathRaw = ev.rawPath ?? ev.requestContext?.http?.path ?? ev.path ?? "";
+    const rawPath = typeof rawPathRaw === "string" ? rawPathRaw : "";
 
     let dataMode: DataMode | null = null;
     let routeSource: RouteSource | null = null;
@@ -192,10 +195,17 @@ export function createHandler(deps: HandlerDeps = {}) {
         }
         routeSource = fixture.route.source;
         statusCode = 200;
+        const warnings = fixture.warnings.some((w) => w.code === "SAMPLE_DATA")
+          ? fixture.warnings
+          : [
+              { code: "SAMPLE_DATA" as const, message: "Sample data, not a live forecast." },
+              ...fixture.warnings,
+            ];
         return jsonResponse(200, {
           ...fixture,
           requestId,
           dataMode,
+          warnings,
           limitations: FIXED_LIMITATIONS,
         });
       }

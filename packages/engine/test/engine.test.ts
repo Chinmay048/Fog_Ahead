@@ -141,6 +141,19 @@ describe("engine core (7.3)", () => {
       DEFAULT_ENGINE_CONFIG
     );
     expect(shortPlan.segments).toHaveLength(1);
+    expect(shortPlan.etaMethod).toBe("distance-proportional");
+    expect(shortPlan.warnings.some((w) => w.code === "ETA_APPROXIMATED")).toBe(true);
+
+    const spanPlan = planSamples(
+      {
+        ...BASE_ROUTE,
+        totalDistanceM: 10_000,
+        spans: [{ startM: 0, endM: 10_000, durationS: 600 }],
+      },
+      DEFAULT_ENGINE_CONFIG
+    );
+    expect(spanPlan.etaMethod).toBe("routing-spans");
+    expect(spanPlan.warnings.some((w) => w.code === "ETA_APPROXIMATED")).toBe(false);
 
     const longPlan = planSamples(
       { ...BASE_ROUTE, totalDistanceM: 2_000_000 },

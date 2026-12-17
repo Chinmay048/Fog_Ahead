@@ -3,3 +3,4 @@
 | Tool | Purpose | Date |
 |------|---------|------|
 | Antigravity (Gemini 4 Hydrogen) | Scaffold workspaces, contracts, fixtures, and implement backend | 2026-12-17 |
+| Antigravity (Gemini 4 Hydrogen) | Audit apps/api and packages/engine against spec and fix test/handler gaps | 2026-12-17 |
