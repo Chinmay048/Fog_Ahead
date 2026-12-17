@@ -12,7 +12,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "sample": "tsx scripts/sample.ts"
   },
   "dependencies": {
     "@fogahead/contracts": "*"
