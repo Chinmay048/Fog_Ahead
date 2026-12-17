@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: FogAhead visibility-exposure comparison API
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Allowed CORS origin for the web client
+  MaxHorizonH:
+    Type: Number
+    Default: 72
+    Description: Maximum forecast horizon in hours
+  WeatherModel:
+    Type: String
+    Default: ""
+    Description: Optional Open-Meteo model override
+  RoutingOsrmUrl:
+    Type: String
+    Default: ""
+    Description: Optional OSRM fallback base URL
+  TargetRegion:
+    Type: String
+    Default: ap-south-1
+    Description: AWS region for Amazon Location Routes v2
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 25
+    MemorySize: 512
+    Architectures:
+      - x86_64
+
+Resources:
+  FogAheadHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - content-type
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+
+  AnalyzeFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AnalyzeFunction}"
+      RetentionInDays: 14
+
+  AnalyzeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../apps/api
+      Handler: handler.handler
+      Environment:
+        Variables:
+          MAX_HORIZON_H: !Ref MaxHorizonH
+          WEATHER_MODEL: !Ref WeatherModel
+          ROUTING_OSRM_URL: !Ref RoutingOsrmUrl
+          TARGET_AWS_REGION: !Ref TargetRegion
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - geo-routes:CalculateRoutes
+              Resource: "*"
+      Events:
+        AnalyzePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogAheadHttpApi
+            Path: /v1/analyze
+            Method: POST
+        HealthGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogAheadHttpApi
+            Path: /v1/health
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: false
+        Target: es2022
+        Format: esm
+        Sourcemap: true
+        OutExtension:
+          - .js=.mjs
+        EntryPoints:
+          - src/handler.ts
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API endpoint URL
+    Value: !Sub "https://${FogAheadHttpApi}.execute-api.${AWS::Region}.amazonaws.com"

@@ -21,7 +21,8 @@ export async function fetchRoutesV2(args: {
   client?: GeoRoutesClientLike;
   timeoutMs?: number;
 }): Promise<{ route: NormalizedRoute; raw: CalculateRoutesCommandOutput }> {
-  const region = args.region ?? process.env.AWS_REGION ?? "ap-south-1";
+  const region =
+    args.region ?? process.env.TARGET_AWS_REGION ?? process.env.AWS_REGION ?? "ap-south-1";
   const timeoutMs = args.timeoutMs ?? 10_000;
   const client: GeoRoutesClientLike = args.client ?? new GeoRoutesClient({ region });
 

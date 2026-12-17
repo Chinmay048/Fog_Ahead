@@ -1,0 +1,11 @@
+version = 0.1
+
+[default.global.parameters]
+stack_name = "fogahead-api"
+
+[default.deploy.parameters]
+resolve_s3 = true
+s3_prefix = "fogahead-api"
+region = "ap-south-1"
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
