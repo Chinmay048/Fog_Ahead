@@ -66,12 +66,87 @@ fixtures          Request/response fixtures and captured provider samples
 docs              Decisions, data quality notes, AI disclosure
 ```
 
+## Quick start (Windows PowerShell)
+
+```powershell
+git clone https://github.com/Chinmay048/Fog_Ahead.git
+cd Fog_Ahead
+npm ci
+npm run typecheck
+npm test
+npm run build
+```
+
+## Environment variables
+
+| Variable | Description | Default / Example |
+|---|---|---|
+| `AWS_REGION` | AWS region for Amazon Location Routes v2 | `ap-south-1` |
+| `MAX_HORIZON_H` | Maximum forecast horizon in hours | `72` |
+| `WEATHER_MODEL` | Optional Open-Meteo model override | unset |
+| `ROUTING_OSRM_URL` | Optional OSRM fallback base URL | unset |
+
+## Running locally
+
+- Engine sample table (synthetic fixture):
+  ```powershell
+  npm run sample -w @fogahead/engine
+  ```
+- Local API handler against `fixtures/analyze.request.json` (live providers):
+  ```powershell
+  npx tsx apps/api/scripts/local.ts
+  ```
+
+## API summary
+
+- `GET /v1/health` → `{ "status": "ok", "schemaVersion": "1.0" }`
+- `POST /v1/analyze` → Accepts `AnalyzeRequest` and returns `AnalyzeResponse` (or typed `ErrorResponse`). See `docs/PROVIDERS.md` for provider details.
+
+Example request (`fixtures/analyze.request.json`, `dataMode: "synthetic"`):
+
+```json
+{
+  "schemaVersion": "1.0",
+  "originId": "delhi-kashmere-gate",
+  "destinationId": "agra-fort",
+  "departures": ["2026-12-18T00:30:00Z", "2026-12-18T04:30:00Z"],
+  "dataMode": "synthetic"
+}
+```
+
+Example response summary (`fixtures/analyze.mock.json`, `dataMode: "synthetic"`):
+
+```json
+{
+  "schemaVersion": "1.0",
+  "requestId": "req-fixture-mock-001",
+  "dataMode": "synthetic",
+  "comparison": {
+    "verdict": "B_lower_forecast_exposure",
+    "lowerVisibilityDeltaM": 60000,
+    "coverageA": 1,
+    "coverageB": 1
+  }
+}
+```
+
+## Deploy (AWS SAM)
+
+```powershell
+cd infra
+sam validate --lint
+sam build
+sam deploy --guided
+$env:API_URL = "<ApiUrl>"
+..\apps\api\scripts\smoke.ps1
+```
+
 ## Roadmap
 
-- [ ] Shared contracts and fixtures
-- [ ] Deterministic exposure engine with tests
-- [ ] Routing and weather adapters with fallbacks
-- [ ] Analyze handler and typed errors
+- [x] Shared contracts and fixtures
+- [x] Deterministic exposure engine with tests
+- [x] Routing and weather adapters with fallbacks
+- [x] Analyze handler and typed errors
 - [ ] Deployment on AWS (SAM) and deployed smoke test
 - [ ] Web app and demo video
 
