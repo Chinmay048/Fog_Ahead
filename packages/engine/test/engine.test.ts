@@ -258,6 +258,140 @@ describe("engine core (7.3)", () => {
     expect(sameRes.comparison.verdict).toBe("no_material_difference");
   });
 
+  it("warns only when provider distance discrepancy exceeds 2%", () => {
+    const baseline = planSamples(
+      { ...BASE_ROUTE, totalDistanceM: null },
+      DEFAULT_ENGINE_CONFIG
+    ).haversineDistanceM;
+
+    const makeRoute = (fraction: number) => ({
+      ...BASE_ROUTE,
+      totalDistanceM: baseline * (1 + fraction),
+    });
+
+    const belowBoundary = planSamples(
+      makeRoute(0.019),
+      DEFAULT_ENGINE_CONFIG
+    );
+    expect(belowBoundary.warnings.some(
+      (w) => w.code === "DISTANCE_DISCREPANCY"
+    )).toBe(false);
+
+    const exactBoundary = planSamples(
+      makeRoute(0.02),
+      DEFAULT_ENGINE_CONFIG
+    );
+    expect(exactBoundary.distanceDiscrepancyFraction).toBeCloseTo(0.02);
+    expect(exactBoundary.warnings.some(
+      (w) => w.code === "DISTANCE_DISCREPANCY"
+    )).toBe(false);
+
+    const aboveBoundary = planSamples(
+      makeRoute(0.021),
+      DEFAULT_ENGINE_CONFIG
+    );
+    expect(aboveBoundary.warnings.some(
+      (w) => w.code === "DISTANCE_DISCREPANCY"
+    )).toBe(true);
+  });
+  it("uses valid routing spans and falls back for incomplete spans", () => {
+    const route: NormalizedRoute = {
+      ...BASE_ROUTE,
+      totalDistanceM: 100000,
+      totalDurationS: 10000,
+      spans: [
+        { startM: 0, endM: 50000, durationS: 6000 },
+        { startM: 50000, endM: 100000, durationS: 4000 },
+      ],
+    };
+
+    const routedPlan = planSamples(route, DEFAULT_ENGINE_CONFIG);
+    expect(routedPlan.etaMethod).toBe("routing-spans");
+    expect(routedPlan.warnings.some(
+      (w) => w.code === "ETA_APPROXIMATED"
+    )).toBe(false);
+
+    const gapRoute: NormalizedRoute = {
+      ...route,
+      spans: [
+        { startM: 0, endM: 40000, durationS: 4000 },
+        { startM: 50000, endM: 100000, durationS: 6000 },
+      ],
+    };
+
+    const fallbackPlan = planSamples(gapRoute, DEFAULT_ENGINE_CONFIG);
+    expect(fallbackPlan.etaMethod).toBe("distance-proportional");
+    expect(fallbackPlan.warnings.some(
+      (w) => w.code === "ETA_APPROXIMATED"
+    )).toBe(true);
+
+    const missingRoute: NormalizedRoute = {
+      ...route,
+      spans: undefined,
+    };
+
+    const missingPlan = planSamples(missingRoute, DEFAULT_ENGINE_CONFIG);
+    expect(missingPlan.etaMethod).toBe("distance-proportional");
+  });
+  it("calculates segment ETAs using routing-span duration interpolation", () => {
+    const route: NormalizedRoute = {
+      ...BASE_ROUTE,
+      totalDistanceM: 100000,
+      totalDurationS: 10000,
+      spans: [
+        { startM: 0, endM: 50000, durationS: 6000 },
+        { startM: 50000, endM: 100000, durationS: 4000 },
+      ],
+    };
+
+    const plan = planSamples(route, DEFAULT_ENGINE_CONFIG);
+    expect(plan.etaMethod).toBe("routing-spans");
+
+    const forecast = makeForecast(plan, [
+      { validUtc: "2026-12-18T01:00:00Z", visibilityM: 300 },
+      { validUtc: "2026-12-18T02:00:00Z", visibilityM: 600 },
+    ]);
+
+    const result = evaluate({
+      route,
+      plan,
+      departures: [
+        "2026-12-18T01:00:00Z",
+        "2026-12-18T01:00:00Z",
+      ],
+      forecast,
+      nowUtc: "2026-12-18T00:00:00Z",
+      cfg: DEFAULT_ENGINE_CONFIG,
+    });
+
+    expect(result.departures[0].assessments[0].matchOffsetMin).toBe(10);
+    expect(result.departures[0].assessments[1].matchOffsetMin).toBe(30);
+  });
+  it("rejects duplicate forecast segment IDs", () => {
+    const plan = planSamples(BASE_ROUTE, DEFAULT_ENGINE_CONFIG);
+    const forecast = makeForecast(plan, [
+      { validUtc: "2026-12-18T01:00:00Z", visibilityM: 300 },
+    ]);
+
+    forecast.points.push({
+      ...forecast.points[0],
+      series: [
+        { validUtc: "2026-12-18T01:00:00Z", visibilityM: 5000 },
+      ],
+    });
+
+    expect(() => evaluate({
+      route: BASE_ROUTE,
+      plan,
+      departures: [
+        "2026-12-18T01:00:00Z",
+        "2026-12-18T02:00:00Z",
+      ],
+      forecast,
+      nowUtc: "2026-12-18T00:00:00Z",
+      cfg: DEFAULT_ENGINE_CONFIG,
+    })).toThrow(/Duplicate forecast point/);
+  });
   it("validates fixtures against contract types and distance conservation", () => {
     const req = JSON.parse(
       readFileSync(resolve(__dirname, "../../../fixtures/analyze.request.json"), "utf8")
