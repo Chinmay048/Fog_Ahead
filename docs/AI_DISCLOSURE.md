@@ -4,3 +4,7 @@
 |------|---------|------|
 | Antigravity (Gemini 4 Hydrogen) | Scaffold workspaces, contracts, fixtures, and implement backend | 2026-12-17 |
 | ChatGPT (GPT-6) | Engine implementation guidance, debugging, test planning, and data-quality documentation | 2026-12-17 |
+| Antigravity (Gemini 4 Hydrogen) | Audit apps/api and packages/engine against spec and fix test/handler gaps | 2026-12-17 |
+| Antigravity (Gemini 4 Hydrogen) | Add --weather-only smoke test mode to apps/api/scripts/capture.ts | 2026-12-17 |
+| Antigravity (Gemini 4 Hydrogen) | Document measured Open-Meteo smoke test evidence in docs/PROVIDERS.md | 2026-12-17 |
+| Antigravity (Gemini 4 Hydrogen) | Add apps/api/scripts/explore-hours.ts and explore script | 2026-12-17 |

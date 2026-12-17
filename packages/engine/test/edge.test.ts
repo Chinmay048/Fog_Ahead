@@ -115,9 +115,18 @@ describe("engine edge cases and properties", () => {
       expect(r.departures[0].assessments[0].forecastValidUtc).toBe(validUtc);
     }
 
-    // Departure crossing IST midnight: 18:15Z (23:45 IST) -> 18:45Z (00:15 IST next day)
+    // Departure crossing IST midnight: 18:15Z (23:45 IST) -> 18:30Z (00:00 IST) -> 18:45Z (00:15 IST next day)
     expect(formatIstLabel(Date.parse("2026-12-17T18:15:00Z"))).toBe("Thu 17 Dec, 23:45 IST");
     expect(formatIstLabel(Date.parse("2026-12-17T18:45:00Z"))).toBe("Fri 18 Dec, 00:15 IST");
+    const rIstMidnight = evaluate({
+      route: SHORT_ROUTE,
+      plan,
+      departures: ["2026-12-17T18:30:00Z", "2026-12-18T01:00:00Z"],
+      forecast,
+      nowUtc: "2026-12-17T18:00:00Z",
+      cfg: DEFAULT_ENGINE_CONFIG,
+    });
+    expect(rIstMidnight.departures[0].departureIstLabel).toBe("Fri 18 Dec, 00:00 IST");
   });
 
   it("freshness: fetched 359/360/361 min, model run 23h/25h, modelRunTimeUtc null", () => {
@@ -243,6 +252,7 @@ describe("engine edge cases and properties", () => {
       cfg: DEFAULT_ENGINE_CONFIG,
     });
     expect(r50.comparison.verdict).toBe("suppressed_insufficient_coverage");
+    expect(r50.warnings.some((w) => w.code === "COMPARISON_SUPPRESSED")).toBe(true);
 
     // 79% vs 80%: use 100 segments? Simpler: 20 segments on 200 km route? Or 100 segments with interval 2000m on 200km? Max samples is 60!
     // With 50 segments (100km at 2km interval): 40/50 = 80%, 39/50 = 78%. Or custom cfg with maxSamples: 100 -> 100 segments: 79/100 = 79%, 80/100 = 80%.
@@ -338,7 +348,20 @@ describe("engine edge cases and properties", () => {
     expect(planSamples({ ...SHORT_ROUTE, totalDistanceM: 500 }, DEFAULT_ENGINE_CONFIG).segments).toHaveLength(1);
     expect(planSamples({ ...SHORT_ROUTE, totalDistanceM: 1_000_000 }, DEFAULT_ENGINE_CONFIG).segments).toHaveLength(60);
 
+    expect(() => planSamples({ ...SHORT_ROUTE, coordinates: [] }, DEFAULT_ENGINE_CONFIG)).toThrow(EngineError);
     expect(() => planSamples({ ...SHORT_ROUTE, coordinates: [[77.2, 28.6]] }, DEFAULT_ENGINE_CONFIG)).toThrow(EngineError);
+    const dupMidPlan = planSamples(
+      {
+        ...SHORT_ROUTE,
+        coordinates: [
+          [77.2, 28.6],
+          [77.2, 28.6],
+          [77.25, 28.6],
+        ],
+      },
+      DEFAULT_ENGINE_CONFIG
+    );
+    expect(dupMidPlan.segments.length).toBeGreaterThanOrEqual(1);
     expect(() =>
       planSamples(
         {
