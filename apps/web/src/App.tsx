@@ -3,6 +3,7 @@ import type { AnalyzeResponse, Place } from '@fogahead/contracts'
 import { analyze, loadFixture } from './services/analyzeApi'
 import { RouteMap } from './components/RouteMap'
 import { formatIst } from './lib/format'
+import { defaultDepartureLocals, departureValidation, istLocalToUtc } from './lib/departure'
 import { shouldSuppressComparison } from './lib/comparison'
 import './App.css'
 
@@ -11,7 +12,7 @@ type LoadState = 'empty' | 'loading' | 'ready' | 'error'
 
 const copy = {
   en: {
-    homeAria: 'FogAhead home', title: 'Plan a safer departure',
+    homeAria: 'FogAhead home', title: 'Plan your departure',
     subtitle: 'See forecast visibility along your route before you leave.',
     from: 'From', to: 'To', departureA: 'Departure A', departureB: 'Departure B',
     analyze: 'Check conditions', samples: 'Try a sample scenario',
@@ -21,17 +22,17 @@ const copy = {
     forecast: 'Forecast visibility', synthetic: 'Synthetic data', liveNotice: 'Not live data',
     lower: 'Lower forecast exposure', coverage: 'Forecast coverage', unknown: 'Unknown',
     arrival: 'Approx. arrival', comparison: 'Departure comparison',
-    suppress: 'Comparison not shown', suppressHelp: 'There is not enough known forecast coverage to compare safely.',
+    suppress: 'Comparison not shown',     suppressHelp: 'There is not enough known forecast coverage to show the comparison.',
     forecastNotice: 'These are forecast visibility values, not actual road observations.',
     etaNotice: 'Arrival times are approximated.', unable: 'Unable to show analysis',
     openComplete: 'Open complete sample', dataSource: 'Data source & freshness',
     provider: 'Provider', fetched: 'Fetched', window: 'Coverage window', notSupplied: 'Not supplied',
     below: 'below 1 km visibility', routeMap: 'Route visibility map', legend: 'Map legend',
     under200: 'Under 200 m', m200: '200–500 m', m500: '500–1,000 m', m1000: '1–5 km', over5000: '5 km or more',
-    recommended: 'Lower forecast exposure', unknownsAreNotGood: 'Unknown areas are not known to be safe.',
+    unknownsAreNotGood: 'Unknown forecast areas are not known to be safe.',
   },
   hi: {
-    homeAria: 'FogAhead मुखपृष्ठ', title: 'अधिक सुरक्षित प्रस्थान चुनें',
+    homeAria: 'FogAhead मुखपृष्ठ', title: 'अपनी यात्रा का समय चुनें',
     subtitle: 'रवाना होने से पहले रास्ते की अनुमानित दृश्यता देखें।',
     from: 'कहाँ से', to: 'कहाँ तक', departureA: 'प्रस्थान A', departureB: 'प्रस्थान B',
     analyze: 'स्थिति देखें', samples: 'नमूना परिदृश्य',
@@ -39,16 +40,16 @@ const copy = {
     loading: 'पूर्वानुमान उपलब्धता जांच रहे हैं…', noData: 'मार्ग और प्रस्थान समय चुनें',
     noDataHelp: 'लाइव विश्लेषण के लिए API चाहिए। नमूने आपके स्पष्ट कार्रवाई से चलेंगे।',
     forecast: 'पूर्वानुमान दृश्यता', synthetic: 'कृत्रिम डेटा', liveNotice: 'लाइव डेटा नहीं',
-    lower: 'कम पूर्वानुमान जोखिम', coverage: 'पूर्वानुमान उपलब्धता', unknown: 'अज्ञात',
+    lower: 'कम दृश्यता वाला पूर्वानुमानित हिस्सा', coverage: 'पूर्वानुमान उपलब्धता', unknown: 'अज्ञात',
     arrival: 'अनुमानित आगमन', comparison: 'प्रस्थान तुलना',
-    suppress: 'तुलना नहीं दिखाई गई', suppressHelp: 'सुरक्षित तुलना के लिए पर्याप्त पूर्वानुमान उपलब्ध नहीं है।',
+    suppress: 'तुलना नहीं दिखाई गई',     suppressHelp: 'तुलना दिखाने के लिए पर्याप्त पूर्वानुमान उपलब्ध नहीं है।',
     forecastNotice: 'ये पूर्वानुमान दृश्यता हैं, सड़क पर वास्तविक स्थिति नहीं।',
     etaNotice: 'आगमन समय अनुमानित है।', unable: 'विश्लेषण नहीं दिखाया जा सका',
     openComplete: 'पूर्ण नमूना खोलें', dataSource: 'डेटा स्रोत और ताज़गी',
     provider: 'प्रदाता', fetched: 'प्राप्त समय', window: 'उपलब्धता अवधि', notSupplied: 'उपलब्ध नहीं',
     below: '1 किलोमीटर से कम दृश्यता', routeMap: 'मार्ग दृश्यता मानचित्र', legend: 'मानचित्र संकेत',
     under200: '200 मीटर से कम', m200: '200–500 मीटर', m500: '500–1,000 मीटर', m1000: '1–5 किमी', over5000: '5 किमी या अधिक',
-    recommended: 'कम पूर्वानुमान जोखिम', unknownsAreNotGood: 'अज्ञात क्षेत्र सुरक्षित होने के रूप में नहीं माने जाते।',
+    unknownsAreNotGood: 'अज्ञात पूर्वानुमान क्षेत्र सुरक्षित होने के रूप में नहीं माने जाते।',
   },
 }
 
@@ -61,8 +62,9 @@ function App() {
   const [language, setLanguage] = useState<Language>('en')
   const [origin, setOrigin] = useState(places[0].id)
   const [destination, setDestination] = useState(places[1].id)
-  const [departureA, setDepartureA] = useState('2026-12-18T00:30:00Z')
-  const [departureB, setDepartureB] = useState('2026-12-18T04:30:00Z')
+  const [initialDepartureA, initialDepartureB] = defaultDepartureLocals()
+  const [departureA, setDepartureA] = useState(initialDepartureA)
+  const [departureB, setDepartureB] = useState(initialDepartureB)
   const [data, setData] = useState<AnalyzeResponse | null>(null)
   const [state, setState] = useState<LoadState>('empty')
   const [error, setError] = useState('')
@@ -70,12 +72,20 @@ function App() {
   const t = copy[language]
 
   const run = async (fixture?: 'mock' | 'partial') => {
+    if (!fixture) {
+      const validation = departureValidation(departureA, departureB)
+      if (validation) {
+        setError(validation)
+        setState('error')
+        return
+      }
+    }
     setState('loading')
     setError('')
     try {
       const result = fixture ? await loadFixture(fixture) : await analyze({
         schemaVersion: '1.0', originId: origin, destinationId: destination,
-        departures: [departureA, departureB],
+        departures: [istLocalToUtc(departureA)!, istLocalToUtc(departureB)!],
       })
       setData(result)
       setState('ready')
@@ -89,9 +99,7 @@ function App() {
   const selected = data?.departures[selectedDeparture]
   const suppressed = data ? shouldSuppressComparison(data) : false
   const km = (metres: number) => `${(metres / 1000).toFixed(metres % 1000 === 0 ? 0 : 1)} ${language === 'hi' ? 'किमी' : 'km'}`
-  const limitations = language === 'hi'
-    ? ['पूर्वानुमान दृश्यता मॉडल का परिणाम है, सड़क पर वास्तविक दृश्यता नहीं।', 'मॉडल का क्षेत्र सड़क से बड़ा हो सकता है; मान अनुमानित क्षेत्रीय मान हैं।', 'अनुमानित आगमन समय अनुमानित हैं।', 'अज्ञात का अर्थ है उपयोग योग्य पूर्वानुमान नहीं, सुरक्षित नहीं।']
-    : data?.limitations ?? []
+  const limitations = data?.limitations ?? []
 
   return (
     <div className="app-shell">
@@ -107,8 +115,8 @@ function App() {
             <label>{t.from}<select value={origin} onChange={(e) => setOrigin(e.target.value)}>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
             <label>{t.to}<select value={destination} onChange={(e) => setDestination(e.target.value)}>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
             <div className="time-grid">
-              <label>{t.departureA}<input type="datetime-local" value="2026-12-18T06:00" onChange={(e) => setDepartureA(new Date(e.target.value + ':00+05:30').toISOString())} /></label>
-              <label>{t.departureB}<input type="datetime-local" value="2026-12-18T10:00" onChange={(e) => setDepartureB(new Date(e.target.value + ':00+05:30').toISOString())} /></label>
+              <label>{t.departureA}<input type="datetime-local" value={departureA} onChange={(e) => setDepartureA(e.target.value)} /></label>
+              <label>{t.departureB}<input type="datetime-local" value={departureB} onChange={(e) => setDepartureB(e.target.value)} /></label>
             </div>
             <button className="primary" type="button" onClick={() => void run()}>{t.analyze}</button>
             <div className="samples"><span>{t.samples}</span><button type="button" onClick={() => void run('mock')}>{t.mock}</button><button type="button" onClick={() => void run('partial')}>{t.partial}</button></div>
@@ -150,9 +158,8 @@ function App() {
               {suppressed ? <div className="suppressed"><strong>{t.suppress}</strong><p>{t.suppressHelp}</p></div> : (
                 <div className="comparison-cards">
                   {data.departures.map((d, i) => {
-                    const recommended = (data.comparison.verdict === 'A_lower_forecast_exposure' && i === 0) || (data.comparison.verdict === 'B_lower_forecast_exposure' && i === 1)
-                    return <article className={recommended ? 'recommended' : ''} key={d.departureUtc}>
-                      <div className="card-heading"><p>{i === 0 ? t.departureA : t.departureB}</p>{recommended && <strong>{t.recommended}</strong>}</div>
+                    return <article key={d.departureUtc}>
+                      <div className="card-heading"><p>{i === 0 ? t.departureA : t.departureB}</p></div>
                       <b className="card-time">{formatIst(d.departureUtc, language)}</b>
                       <dl><div><dt>{t.lower}</dt><dd>{km(d.totals.lowerVisibilityM)}</dd></div><div><dt>{t.coverage}</dt><dd>{Math.round(d.totals.coverage * 100)}%</dd></div><div><dt>{t.unknown}</dt><dd>{km(d.totals.unknownM)}</dd></div></dl>
                       <span className="below-text">{km(d.totals.lowerVisibilityM)} {t.below}</span>
@@ -160,10 +167,27 @@ function App() {
                   })}
                 </div>
               )}
-              {!suppressed && data.comparison.reasons[0] && <p className="comparison-summary">{language === 'hi' ? 'पूरा पूर्वानुमान उपलब्ध होने पर प्रस्थान का जोखिम इसकी उपलब्धता के आधार पर बताया गया है।' : data.comparison.reasons[0]}</p>}
+              {!suppressed && data.comparison.reasons[0] && <p className="comparison-summary">{language === 'hi' ? 'तुलना का आधार उपलब्ध पूर्वानुमान कवरेज है।' : data.comparison.reasons[0]}</p>}
             </section>
 
-            <section className="provenance"><h2>{t.dataSource}</h2><dl><div><dt>{t.provider}</dt><dd>{data.forecast.provider}</dd></div><div><dt>{t.fetched}</dt><dd>{formatIst(data.forecast.fetchedAtUtc, language)}</dd></div><div><dt>{t.window}</dt><dd>{data.forecast.validFromUtc ? formatIst(data.forecast.validFromUtc, language) : t.notSupplied} – {data.forecast.validToUtc ? formatIst(data.forecast.validToUtc, language) : t.notSupplied}</dd></div></dl><ul>{limitations.map((item) => <li key={item}>{item}</li>)}</ul></section>
+            <section className="provenance">
+              <h2>{t.dataSource}</h2>
+              {data.dataMode === 'synthetic' && <p className="synthetic-notice"><strong>{t.synthetic}:</strong> {language === 'hi' ? 'यह उदाहरण डेटा है, लाइव पूर्वानुमान नहीं।' : 'Illustrative data, not a live forecast.'}</p>}
+              {data.route.etaMethod === 'distance-proportional' || data.route.etaMethod === 'routing-spans' ? <p>{language === 'hi' ? 'ETA गणना:' : 'ETA calculation:'} {data.route.etaMethod === 'routing-spans' ? 'routing-spans' : 'distance-proportional'}; {t.etaNotice}</p> : null}
+              {data.warnings.length > 0 && <div><h3>{language === 'hi' ? 'चेतावनियाँ' : 'Warnings'}</h3><ul>{data.warnings.map((warning) => <li key={`${warning.code}-${warning.message}`}><code>{warning.code}</code> — {warning.message}</li>)}</ul></div>}
+              <dl>
+                <div><dt>{language === 'hi' ? 'मार्ग स्रोत' : 'Route source'}</dt><dd>{data.route.sourceLabel} ({data.route.source}){data.route.source === 'predefined' ? ` — ${language === 'hi' ? 'पूर्वनिर्धारित मार्ग ज्यामिति' : 'Predefined route geometry'}` : ''}</dd></div>
+                <div><dt>{language === 'hi' ? 'पूर्वानुमान मोड' : 'Forecast mode'}</dt><dd>{data.forecast.mode}</dd></div>
+                <div><dt>{t.provider}</dt><dd>{data.forecast.provider}{data.forecast.model ? ` — ${data.forecast.model}` : ''}</dd></div>
+                <div><dt>{t.fetched}</dt><dd>{formatIst(data.forecast.fetchedAtUtc, language)}</dd></div>
+                {data.forecast.modelRunTimeUtc && <div><dt>{language === 'hi' ? 'मॉडल रन समय' : 'Model run time'}</dt><dd>{formatIst(data.forecast.modelRunTimeUtc, language)}</dd></div>}
+                <div><dt>{t.window}</dt><dd>{data.forecast.validFromUtc ? formatIst(data.forecast.validFromUtc, language) : t.notSupplied} – {data.forecast.validToUtc ? formatIst(data.forecast.validToUtc, language) : t.notSupplied}</dd></div>
+                {data.forecast.gridNote && <div><dt>{language === 'hi' ? 'ग्रिड नोट' : 'Grid note'}</dt><dd>{data.forecast.gridNote}</dd></div>}
+                <div><dt>{language === 'hi' ? 'मार्ग श्रेय' : 'Route attribution'}</dt><dd>{data.route.attribution}</dd></div>
+                <div><dt>{language === 'hi' ? 'पूर्वानुमान श्रेय' : 'Forecast attribution'}</dt><dd>{data.forecast.attribution}</dd></div>
+              </dl>
+              <h3>{language === 'hi' ? 'सीमाएँ' : 'Limitations'}</h3><ul>{limitations.map((item) => <li key={item}>{item}</li>)}</ul>
+            </section>
           </section>
         )}
       </main>

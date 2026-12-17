@@ -9,3 +9,6 @@
 | Antigravity (Gemini 4 Hydrogen) | Add apps/api/scripts/explore-hours.ts and explore script | 2026-12-17 |
 | Copilot SDK in VS Code | Repository inspection, frontend implementation, builds/tests, and browser visual verification | 2026-12-17 |
 | Copilot SDK in VS Code | Dashboard polish: map prominence, full language toggle, responsive/accessibility, fixture comparison tests | 2026-12-17 |
+| Copilot SDK in VS Code | Repository inspection and frontend engineering audit | 2026-12-17 |
+| Copilot SDK in VS Code | Independent code review and fix verification | 2026-12-17 |
+| Copilot SDK in VS Code | Frontend QA API tests and browser verification | 2026-12-17 |

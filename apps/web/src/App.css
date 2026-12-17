@@ -54,7 +54,6 @@ select,input { width:100%; border:1px solid #b8c2d1; border-radius:9px; backgrou
 .comparison { margin-top:28px;padding:24px;background:white;border:1px solid #e4e7ec;border-radius:14px; }
 .comparison h2 { margin-top:0; }.comparison-cards { display:grid;grid-template-columns:1fr 1fr;gap:12px; }
 .comparison-cards article { border:1px solid #d0d5dd;border-radius:12px;padding:18px;display:grid;gap:10px; }
-.comparison-cards article.recommended { border:2px solid #16794a;background:#ecfdf3; }
 .card-heading { display:flex;justify-content:space-between;gap:8px;align-items:start; }.card-heading p { margin:0;color:#344054;font-weight:800;font-size:18px; }.card-heading strong { color:#067647;font-size:12px;text-align:right; }
 .comparison-cards article .card-time { font-size:16px; }.comparison-cards article dl { display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px 0; }.comparison-cards article dl div { background:#f9fafb;border-radius:8px;padding:9px; }.comparison-cards article dl dt { color:#667085;font-size:11px; }.comparison-cards article dl dd { margin:3px 0 0;font-size:20px;font-weight:800; }.below-text { font-size:13px;color:#475467; }
 .comparison-summary { color:#344054;font-weight:700; }
