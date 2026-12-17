@@ -85,6 +85,12 @@ Resources:
             ApiId: !Ref FogAheadHttpApi
             Path: /v1/health
             Method: GET
+        DefaultRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogAheadHttpApi
+            Path: $default
+            Method: ANY
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
