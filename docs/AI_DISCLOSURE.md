@@ -7,3 +7,4 @@
 | Antigravity (Gemini 4 Hydrogen) | Add --weather-only smoke test mode to apps/api/scripts/capture.ts | 2026-12-17 |
 | Antigravity (Gemini 4 Hydrogen) | Document measured Open-Meteo smoke test evidence in docs/PROVIDERS.md | 2026-12-17 |
 | Antigravity (Gemini 4 Hydrogen) | Add apps/api/scripts/explore-hours.ts and explore script | 2026-12-17 |
+| Antigravity (Gemini 4 Hydrogen) | Log decisions & data quality, audit API/engine tests, add SAM $default route and deployed smoke suite | 2026-12-17 |
