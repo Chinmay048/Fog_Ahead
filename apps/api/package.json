@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -b",
     "test": "vitest run",
-    "capture": "tsx scripts/capture.ts"
+    "capture": "tsx scripts/capture.ts",
+    "explore": "tsx scripts/explore-hours.ts"
   },
   "dependencies": {
     "@aws-sdk/client-geo-routes": "^3.1192.0",
