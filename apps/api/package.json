@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-geo-routes": "^3.1192.0",
     "@fogahead/contracts": "*",
     "@fogahead/engine": "*"
   }
