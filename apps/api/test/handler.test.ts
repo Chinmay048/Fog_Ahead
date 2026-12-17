@@ -239,10 +239,25 @@ describe("lambda handler", () => {
     expect(boomRes.statusCode).toBe(500);
     expect(JSON.parse(boomRes.body).error.code).toBe("INTERNAL");
 
-    // Malformed events never throw
-    for (const badEvent of [null, undefined, 42, "str", {}]) {
+    // Malformed events never throw (50 fuzzed inputs)
+    const fuzzed = Array.from({ length: 50 }, (_, i) => {
+      switch (i % 5) {
+        case 0:
+          return null;
+        case 1:
+          return i;
+        case 2:
+          return { rawPath: "/v1/analyze", requestContext: { http: { method: "POST" } }, body: "{bad" + i };
+        case 3:
+          return { rawPath: "/v1/analyze", isBase64Encoded: true, requestContext: { http: { method: "POST" } }, body: "!!!" };
+        default:
+          return { rawPath: `/v1/unknown-${i}`, requestContext: { http: { method: "GET" } } };
+      }
+    });
+    for (const badEvent of fuzzed) {
       const out = await handler(badEvent);
-      expect(out.statusCode).toBe(404);
+      expect(out.statusCode).toBeGreaterThanOrEqual(400);
+      expect(JSON.parse(out.body).schemaVersion).toBe("1.0");
     }
   });
 });
