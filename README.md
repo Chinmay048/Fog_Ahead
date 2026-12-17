@@ -1,0 +1,80 @@
+# FogAhead
+
+**Compare the same drive at two departure times and see how many kilometres are forecast to sit in low visibility, at the moment you would actually be there.**
+
+Built during the WeMakeDevs x AWS Builder Center **Winter Hacks** (Dec 17-20, 2026). Status: in development; this README describes the design, and run instructions are added as each part lands.
+
+## The problem
+
+Winter fog on Indian highways such as Delhi-Agra is a known hazard. Families check the weather at the origin and the destination, but that says nothing about the middle of the drive, which is where the fog sits. Departure time matters a lot because fog usually lifts through the morning, yet there is no easy way to see how a 6 AM departure compares with a 10 AM one on the same road.
+
+## The solution
+
+FogAhead takes one fixed route and two departure times, and reports how many kilometres of the route are **forecast** to fall in each visibility band **at the estimated time of arrival at that stretch**, not at the departure hour. The two departures are shown side by side so a family can choose.
+
+## How it works
+
+1. Split the route into equal segments of about 10 km (maximum 60) and take each segment's midpoint.
+2. Estimate when the vehicle reaches each midpoint for each departure time.
+3. Look up the forecast visibility for the nearest forecast hour (within 30 minutes). Anything missing, null, stale or malformed counts as **unknown**.
+4. Classify each segment into a visibility band and total the kilometres per band, including unknown.
+5. Compare the two departures. A conclusion such as "lower forecast exposure" is drawn only when both have enough known coverage and the difference is material. Otherwise only the breakdown is shown.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    W["Web app (AWS Amplify)"] -->|"POST /v1/analyze"| G["Amazon API Gateway (HTTP API)"]
+    G --> L["AWS Lambda (Node.js, TypeScript)"]
+    L --> R["Amazon Location Service: Routes v2"]
+    L --> M["Open-Meteo: hourly visibility forecast"]
+    L --> E["Pure engine: sample, ETA, match, bands, compare"]
+    L --> C["Amazon CloudWatch Logs"]
+```
+
+All analysis runs in the Lambda function, so there is one copy of the logic and no credentials in the browser. The engine is a pure function with no network access and an injected clock, which keeps results reproducible and testable.
+
+## What FogAhead does not claim
+
+- It does not measure road visibility. It shows **forecast** visibility from a weather model whose grid is coarser than the road.
+- It does not predict accidents or say a route is safe.
+- Arrival times are estimates.
+- "Unknown" means no usable data. It never means safe.
+- Fog is not assumed to be the cause of every low reading.
+
+## Data modes
+
+Every result is labelled as one of: **live**, **recorded** (a genuinely captured past forecast) or **synthetic** (an illustration). Recorded and synthetic results are shown only when the user explicitly opens them.
+
+## Tech stack
+
+- Frontend: React, Vite, TypeScript, Tailwind, MapLibre GL JS
+- Backend: Node.js and TypeScript on AWS Lambda
+- AWS: Lambda, API Gateway, Amplify Hosting, Amazon Location Service (Routes v2), CloudWatch, SAM
+- Data: Open-Meteo hourly visibility
+- Tests: Vitest
+
+## Planned repository layout
+
+```
+apps/api          Lambda handler, validation, routing and weather adapters
+apps/web          Phone-first web app
+packages/contracts  Shared request/response types
+packages/engine   Pure exposure engine
+infra             AWS SAM template
+fixtures          Request/response fixtures and captured provider samples
+docs              Decisions, data quality notes, AI disclosure
+```
+
+## Roadmap
+
+- [ ] Shared contracts and fixtures
+- [ ] Deterministic exposure engine with tests
+- [ ] Routing and weather adapters with fallbacks
+- [ ] Analyze handler and typed errors
+- [ ] Deployment on AWS (SAM) and deployed smoke test
+- [ ] Web app and demo video
+
+## Credits and AI disclosure
+
+Weather data: Open-Meteo.com. Routing: Amazon Location Service. AI-assisted development tools used during the event are listed in `docs/AI_DISCLOSURE.md` (added during the event). Full credits will be in `CREDITS.md`.
