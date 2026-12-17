@@ -1,0 +1,269 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { AnalyzeRequest, AnalyzeResponse } from "@fogahead/contracts";
+import {
+  DEFAULT_ENGINE_CONFIG,
+  EngineError,
+  classifyVisibility,
+  evaluate,
+  formatIstLabel,
+  planSamples,
+  type ForecastTable,
+  type NormalizedRoute,
+} from "../src/index.js";
+
+const BASE_ROUTE: NormalizedRoute = {
+  routeId: "test-route",
+  source: "amazon-location-routes-v2",
+  coordinates: [
+    [77.228, 28.667],
+    [77.6, 27.9],
+    [78.021, 27.18],
+  ],
+  totalDistanceM: 100_000,
+  totalDurationS: 7200,
+};
+
+function makeForecast(
+  plan: ReturnType<typeof planSamples>,
+  hours: { validUtc: string; visibilityM: number | null | undefined }[],
+  opts?: { fetchedAtUtc?: string; modelRunTimeUtc?: string | null; grid?: [number, number] | null }
+): ForecastTable {
+  return {
+    fetchedAtUtc: opts?.fetchedAtUtc ?? "2026-12-18T00:00:00Z",
+    modelRunTimeUtc: opts?.modelRunTimeUtc === undefined ? "2026-12-18T00:00:00Z" : opts.modelRunTimeUtc,
+    points: plan.segments.map((s) => ({
+      segmentId: s.id,
+      requested: s.midpoint,
+      grid: opts?.grid === undefined ? s.midpoint : opts.grid,
+      series: hours,
+    })),
+  };
+}
+
+describe("engine core (7.3)", () => {
+  it("formats IST labels and handles IST midnight crossover", () => {
+    expect(formatIstLabel(Date.parse("2026-12-18T00:30:00Z"))).toBe("Fri 18 Dec, 06:00 IST");
+    // 18:30Z = 00:00 IST next day
+    expect(formatIstLabel(Date.parse("2026-12-17T18:30:00Z"))).toBe("Fri 18 Dec, 00:00 IST");
+  });
+
+  it("handles ETA boundary times and 30-min tie to earlier hour", () => {
+    const shortRoute: NormalizedRoute = {
+      routeId: "short",
+      source: "osrm",
+      coordinates: [
+        [77.2, 28.6],
+        [77.25, 28.6],
+      ],
+      totalDistanceM: 5000,
+      totalDurationS: 0, // midpoint ETA == departureUtc
+    };
+    const plan = planSamples(shortRoute, DEFAULT_ENGINE_CONFIG);
+    const hours = [
+      { validUtc: "2026-12-18T01:00:00Z", visibilityM: 300 },
+      { validUtc: "2026-12-18T02:00:00Z", visibilityM: 3000 },
+    ];
+    const forecast = makeForecast(plan, hours);
+    const res = evaluate({
+      route: shortRoute,
+      plan,
+      departures: ["2026-12-18T01:00:00Z", "2026-12-18T01:30:00Z"],
+      forecast,
+      nowUtc: "2026-12-18T00:30:00Z",
+      cfg: DEFAULT_ENGINE_CONFIG,
+    });
+    // Exact on hour
+    expect(res.departures[0].assessments[0].status).toBe("ok");
+    expect(res.departures[0].assessments[0].matchOffsetMin).toBe(0);
+    // Exact 30 min tie -> earlier hour (01:00Z, visibility 300)
+    expect(res.departures[1].assessments[0].status).toBe("ok");
+    expect(res.departures[1].assessments[0].forecastValidUtc).toBe("2026-12-18T01:00:00Z");
+    expect(res.departures[1].assessments[0].visibilityM).toBe(300);
+
+    // 29, 31, before first, after last
+    const res2 = evaluate({
+      route: shortRoute,
+      plan,
+      departures: ["2026-12-18T00:31:00Z", "2026-12-18T00:29:00Z"],
+      forecast,
+      nowUtc: "2026-12-18T00:30:00Z",
+      cfg: DEFAULT_ENGINE_CONFIG,
+    });
+    expect(res2.departures[0].assessments[0].status).toBe("ok"); // 29 min before first
+    expect(res2.departures[1].assessments[0].status).toBe("out_of_window"); // 31 min before first
+  });
+
+  it("rejects bad coordinates, empty/1-pt, zero-length, and enforces segment bounds", () => {
+    expect(() =>
+      planSamples({ ...BASE_ROUTE, coordinates: [[77.2, 28.6]] }, DEFAULT_ENGINE_CONFIG)
+    ).toThrow(EngineError);
+    expect(() =>
+      planSamples(
+        {
+          ...BASE_ROUTE,
+          coordinates: [
+            [77.2, 28.6],
+            [77.2, 28.6],
+          ],
+        },
+        DEFAULT_ENGINE_CONFIG
+      )
+    ).toThrow(EngineError);
+    expect(() =>
+      planSamples(
+        {
+          ...BASE_ROUTE,
+          coordinates: [
+            [28.667, 77.228], // swapped Indian coords
+            [27.18, 78.021],
+          ],
+        },
+        DEFAULT_ENGINE_CONFIG
+      )
+    ).toThrow(EngineError);
+    expect(() =>
+      planSamples(
+        {
+          ...BASE_ROUTE,
+          coordinates: [
+            [Number.NaN, 28.6],
+            [77.3, 28.6],
+          ],
+        },
+        DEFAULT_ENGINE_CONFIG
+      )
+    ).toThrow(EngineError);
+
+    const shortPlan = planSamples(
+      { ...BASE_ROUTE, totalDistanceM: 3000 },
+      DEFAULT_ENGINE_CONFIG
+    );
+    expect(shortPlan.segments).toHaveLength(1);
+
+    const longPlan = planSamples(
+      { ...BASE_ROUTE, totalDistanceM: 2_000_000 },
+      DEFAULT_ENGINE_CONFIG
+    );
+    expect(longPlan.segments).toHaveLength(60);
+  });
+
+  it("classifies band boundaries with inclusive lower bounds", () => {
+    const b = DEFAULT_ENGINE_CONFIG.bandsM;
+    expect(classifyVisibility(0, b)).toBe("lt200");
+    expect(classifyVisibility(199, b)).toBe("lt200");
+    expect(classifyVisibility(200, b)).toBe("m200_500");
+    expect(classifyVisibility(499, b)).toBe("m200_500");
+    expect(classifyVisibility(500, b)).toBe("m500_1000");
+    expect(classifyVisibility(999, b)).toBe("m500_1000");
+    expect(classifyVisibility(1000, b)).toBe("m1000_5000");
+    expect(classifyVisibility(4999, b)).toBe("m1000_5000");
+    expect(classifyVisibility(5000, b)).toBe("ge5000");
+  });
+
+  it("marks missing, null, stale, and malformed values as unknown", () => {
+    const plan = planSamples(BASE_ROUTE, DEFAULT_ENGINE_CONFIG);
+    const forecast: ForecastTable = {
+      fetchedAtUtc: "2026-12-18T00:00:00Z",
+      modelRunTimeUtc: "2026-12-18T00:00:00Z",
+      points: plan.segments.slice(0, -1).map((s, idx) => ({
+        segmentId: s.id,
+        requested: s.midpoint,
+        grid: s.midpoint,
+        series: [
+          {
+            validUtc: "2026-12-18T01:00:00Z",
+            visibilityM:
+              idx === 0 ? null : idx === 1 ? -10 : idx === 2 ? Number.NaN : 1200,
+          },
+          {
+            validUtc: "2026-12-18T02:00:00Z",
+            visibilityM: 1200,
+          },
+        ],
+      })),
+    };
+    const res = evaluate({
+      route: BASE_ROUTE,
+      plan,
+      departures: ["2026-12-18T00:30:00Z", "2026-12-18T01:00:00Z"],
+      forecast,
+      nowUtc: "2026-12-18T00:30:00Z",
+      cfg: DEFAULT_ENGINE_CONFIG,
+    });
+    expect(res.departures[0].assessments[0].status).toBe("null_value");
+    expect(res.departures[0].assessments[1].status).toBe("malformed");
+    expect(res.departures[0].assessments[2].status).toBe("malformed");
+    expect(res.departures[0].assessments[plan.segments.length - 1].status).toBe("missing");
+    for (const i of [0, 1, 2, plan.segments.length - 1]) {
+      expect(res.departures[0].assessments[i].band).toBe("unknown");
+      expect(res.departures[0].assessments[i].visibilityM).toBeNull();
+    }
+
+    // Stale fetch (>360 min)
+    const staleRes = evaluate({
+      route: BASE_ROUTE,
+      plan,
+      departures: ["2026-12-18T00:30:00Z", "2026-12-18T01:00:00Z"],
+      forecast,
+      nowUtc: "2026-12-18T06:01:00Z",
+      cfg: DEFAULT_ENGINE_CONFIG,
+    });
+    expect(staleRes.departures[0].assessments[3].status).toBe("stale");
+    expect(staleRes.warnings.some((w) => w.code === "FORECAST_STALE")).toBe(true);
+  });
+
+  it("enforces comparison rules and never uses the word safer", () => {
+    const plan = planSamples(BASE_ROUTE, DEFAULT_ENGINE_CONFIG);
+    const hours = [
+      { validUtc: "2026-12-18T01:00:00Z", visibilityM: 300 },
+      { validUtc: "2026-12-18T02:00:00Z", visibilityM: 300 },
+      { validUtc: "2026-12-18T05:00:00Z", visibilityM: 6000 },
+      { validUtc: "2026-12-18T06:00:00Z", visibilityM: 6000 },
+    ];
+    const forecast = makeForecast(plan, hours);
+    const res = evaluate({
+      route: BASE_ROUTE,
+      plan,
+      departures: ["2026-12-18T00:30:00Z", "2026-12-18T04:30:00Z"],
+      forecast,
+      nowUtc: "2026-12-18T00:00:00Z",
+      cfg: DEFAULT_ENGINE_CONFIG,
+    });
+    expect(res.comparison.verdict).toBe("B_lower_forecast_exposure");
+    expect(JSON.stringify(res).toLowerCase()).not.toContain("safer");
+
+    const sameRes = evaluate({
+      route: BASE_ROUTE,
+      plan,
+      departures: ["2026-12-18T04:30:00Z", "2026-12-18T04:45:00Z"],
+      forecast,
+      nowUtc: "2026-12-18T00:00:00Z",
+      cfg: DEFAULT_ENGINE_CONFIG,
+    });
+    expect(sameRes.comparison.verdict).toBe("no_material_difference");
+  });
+
+  it("validates fixtures against contract types and distance conservation", () => {
+    const req = JSON.parse(
+      readFileSync(resolve(__dirname, "../../../fixtures/analyze.request.json"), "utf8")
+    ) as AnalyzeRequest;
+    expect(req.schemaVersion).toBe("1.0");
+    expect(req.departures).toHaveLength(2);
+
+    for (const file of ["analyze.mock.json", "analyze.partial.json"]) {
+      const resp = JSON.parse(
+        readFileSync(resolve(__dirname, `../../../fixtures/${file}`), "utf8")
+      ) as AnalyzeResponse;
+      expect(resp.schemaVersion).toBe("1.0");
+      expect(resp.route.segments.length).toBeGreaterThanOrEqual(10);
+      for (const dep of resp.departures) {
+        const sum = Object.values(dep.totals.byBandM).reduce((a, b) => a + b, 0);
+        expect(Math.abs(sum - dep.totals.totalM)).toBeLessThanOrEqual(resp.config.toleranceM);
+      }
+      const roundTrip = JSON.parse(JSON.stringify(resp)) as AnalyzeResponse;
+      expect(roundTrip).toEqual(resp);
+    }
+  });
+});
