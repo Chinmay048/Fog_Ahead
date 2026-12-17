@@ -2,3 +2,5 @@
 
 - Contracts frozen at `SCHEMA_VERSION = "1.0"` in `packages/contracts/src/index.ts`.
 - 2026-12-17 evidence (docs/evidence/explore-2026-12-17.txt): across 96 forecast hours and 19 straight-line sample points, no hour has any km below 1000 m (min visibility 1020 m, median 6080 m, max 9480 m). Contrast appears in the 1000-5000 m band (up to 190 km at 05:30-08:30 IST Thu, 160-180 km at 07:30 IST Sat/Sun, near 0 km by 09:30-10:30 IST). Frozen rule kept: lower-visibility = first three bands. Open decision: additive reduced-visibility (<5 km) metric via section 6.5; decide by Fri 12:00 IST after re-running the explorer.
+
+2026-12-17 contract change (6.5): added WarningCode DISTANCE_DISCREPANCY (additive; emitted when provider distance differs from Haversine by more than 2%). Accepted by integration owner; tagged contract-v1.1.
