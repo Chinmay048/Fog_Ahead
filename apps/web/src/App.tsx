@@ -4,9 +4,9 @@ import { analyze, loadFixture } from './services/analyzeApi'
 import { RouteMap } from './components/RouteMap'
 import { defaultIstDepartures, formatIst, istInputToUtcIso, utcIsoToIstInput } from './lib/format'
 import { shouldSuppressComparison } from './lib/comparison'
+import { BAND_COLORS, bandLabel, buildBandBreakdown, formatKm, verdictLabel, warningText, type Language } from './lib/bands'
 import './App.css'
 
-type Language = 'en' | 'hi'
 type LoadState = 'empty' | 'loading' | 'ready' | 'error'
 
 const copy = {
@@ -29,6 +29,7 @@ const copy = {
     below: 'below 1 km visibility', routeMap: 'Route visibility map', legend: 'Map legend',
     under200: 'Under 200 m', m200: '200–500 m', m500: '500–1,000 m', m1000: '1–5 km', over5000: '5 km or more',
     recommended: 'Lower forecast exposure', unknownsAreNotGood: 'Unknown areas are not known to be safe.',
+    bandBreakdown: 'Visibility band breakdown', bandHeader: 'Band', distanceHeader: 'Distance', shareHeader: 'Share',
   },
   hi: {
     homeAria: 'FogAhead मुखपृष्ठ', title: 'प्रस्थान समय की तुलना करें',
@@ -49,36 +50,8 @@ const copy = {
     below: '1 किलोमीटर से कम दृश्यता', routeMap: 'मार्ग दृश्यता मानचित्र', legend: 'मानचित्र संकेत',
     under200: '200 मीटर से कम', m200: '200–500 मीटर', m500: '500–1,000 मीटर', m1000: '1–5 किमी', over5000: '5 किमी या अधिक',
     recommended: 'कम पूर्वानुमान जोखिम', unknownsAreNotGood: 'अज्ञात क्षेत्र सुरक्षित होने के रूप में नहीं माने जाते।',
+    bandBreakdown: 'दृश्यता श्रेणी विवरण', bandHeader: 'श्रेणी', distanceHeader: 'दूरी', shareHeader: 'हिस्सा',
   },
-}
-
-const warningCopy: Record<Language, Record<string, string>> = {
-  en: {
-    PARTIAL_COVERAGE: 'Some route segments do not have usable forecast visibility.',
-    ETA_APPROXIMATED: 'Arrival times along the route are approximated from total duration.',
-    FORECAST_STALE: 'Forecast data may be stale relative to the current time.',
-    ROUTE_PREDEFINED: 'Using a predefined fallback route instead of live routing.',
-    SAMPLE_DATA: 'Showing sample fixture data, not a live forecast.',
-    GRID_COARSER_THAN_SAMPLING: 'The weather model grid is coarser than the route sampling interval.',
-    MODEL_RUN_TIME_UNAVAILABLE: 'The weather provider did not supply a model run timestamp.',
-    COMPARISON_SUPPRESSED: 'Departure comparison is suppressed due to insufficient forecast coverage.',
-    DISTANCE_DISCREPANCY: 'Provider route distance differs from the Haversine distance by more than 2%; provider distance is retained.',
-  },
-  hi: {
-    PARTIAL_COVERAGE: 'मार्ग के कुछ हिस्सों के लिए उपयोगी पूर्वानुमान उपलब्ध नहीं है।',
-    ETA_APPROXIMATED: 'मार्ग के लिए आगमन समय कुल अवधि के आधार पर अनुमानित हैं।',
-    FORECAST_STALE: 'वर्तमान समय की तुलना में पूर्वानुमान डेटा पुराना हो सकता है।',
-    ROUTE_PREDEFINED: 'लाइव रूटिंग के बजाय पूर्व-निर्धारित मार्ग का उपयोग किया जा रहा है।',
-    SAMPLE_DATA: 'यह नमूना डेटा है, लाइव पूर्वानुमान नहीं।',
-    GRID_COARSER_THAN_SAMPLING: 'मौसम मॉडल ग्रिड मार्ग नमूना अंतराल से बड़ा है।',
-    MODEL_RUN_TIME_UNAVAILABLE: 'मौसम प्रदाता ने मॉडल रन समय उपलब्ध नहीं कराया।',
-    COMPARISON_SUPPRESSED: 'अपर्याप्त पूर्वानुमान उपलब्धता के कारण तुलना रोकी गई है।',
-    DISTANCE_DISCREPANCY: 'प्रदाता मार्ग दूरी हैवरसाइन दूरी से 2% से अधिक भिन्न है; प्रदाता दूरी ही रखी गई है।',
-  },
-}
-
-function warningText(code: string, fallbackMessage: string, language: Language): string {
-  return warningCopy[language][code] ?? fallbackMessage
 }
 
 const places: Place[] = [
@@ -118,7 +91,7 @@ function App() {
 
   const selected = data?.departures[selectedDeparture]
   const suppressed = data ? shouldSuppressComparison(data) : false
-  const km = (metres: number) => `${(metres / 1000).toFixed(metres % 1000 === 0 ? 0 : 1)} ${language === 'hi' ? 'किमी' : 'km'}`
+  const km = (metres: number) => formatKm(metres, language)
   const limitations = language === 'hi'
     ? ['पूर्वानुमान दृश्यता मॉडल का परिणाम है, सड़क पर वास्तविक दृश्यता नहीं।', 'मॉडल का क्षेत्र सड़क से बड़ा हो सकता है; मान अनुमानित क्षेत्रीय मान हैं।', 'अनुमानित आगमन समय अनुमानित हैं।', 'अज्ञात का अर्थ है उपयोग योग्य पूर्वानुमान नहीं, सुरक्षित नहीं।']
     : data?.limitations ?? []
@@ -181,16 +154,34 @@ function App() {
                 <div className="comparison-cards">
                   {data.departures.map((d, i) => {
                     const recommended = (data.comparison.verdict === 'A_lower_forecast_exposure' && i === 0) || (data.comparison.verdict === 'B_lower_forecast_exposure' && i === 1)
+                    const breakdown = buildBandBreakdown(d.totals.byBandM, d.totals.totalM, language)
                     return <article className={recommended ? 'recommended' : ''} key={d.departureUtc}>
                       <div className="card-heading"><p>{i === 0 ? t.departureA : t.departureB}</p>{recommended && <strong>{t.recommended}</strong>}</div>
                       <b className="card-time">{formatIst(d.departureUtc, language)}</b>
                       <dl><div><dt>{t.lower}</dt><dd>{km(d.totals.lowerVisibilityM)}</dd></div><div><dt>{t.coverage}</dt><dd>{Math.round(d.totals.coverage * 100)}%</dd></div><div><dt>{t.unknown}</dt><dd>{km(d.totals.unknownM)}</dd></div></dl>
                       <span className="below-text">{km(d.totals.lowerVisibilityM)} {t.below}</span>
+                      <div className="band-bar" role="img" aria-label={`${i === 0 ? t.departureA : t.departureB}: ${t.bandBreakdown}`}>
+                        {breakdown.filter((row) => row.pct > 0).map((row) => (
+                          <span key={row.band} className={`band-seg band-${row.band}`} style={{ width: `${row.pct}%`, backgroundColor: BAND_COLORS[row.band] }} title={`${bandLabel(row.band, language)}: ${row.kmText} (${row.pct}%)`} />
+                        ))}
+                      </div>
+                      <table className="band-table" aria-label={t.bandBreakdown}>
+                        <thead><tr><th>{t.bandHeader}</th><th>{t.distanceHeader}</th><th>{t.shareHeader}</th></tr></thead>
+                        <tbody>
+                          {breakdown.map((row) => (
+                            <tr key={row.band}>
+                              <td><i className={`band-dot band-${row.band}`} style={{ backgroundColor: row.band === 'unknown' ? 'white' : BAND_COLORS[row.band] }} aria-hidden="true" />{bandLabel(row.band, language)}</td>
+                              <td>{row.kmText}</td>
+                              <td>{row.pct}%</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </article>
                   })}
                 </div>
               )}
-              {!suppressed && data.comparison.reasons[0] && <p className="comparison-summary">{language === 'hi' ? 'पूरा पूर्वानुमान उपलब्ध होने पर प्रस्थान का जोखिम इसकी उपलब्धता के आधार पर बताया गया है।' : data.comparison.reasons[0]}</p>}
+              {!suppressed && data.comparison.reasons[0] && <p className="comparison-summary">{language === 'hi' ? verdictLabel(data.comparison.verdict, 'hi') : data.comparison.reasons[0]}</p>}
             </section>
 
             <section className="provenance">

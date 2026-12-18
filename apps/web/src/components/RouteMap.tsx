@@ -3,18 +3,17 @@ import * as maplibregl from 'maplibre-gl'
 import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import type { AnalyzeResponse, SegmentBand } from '@fogahead/contracts'
+import type { AnalyzeResponse } from '@fogahead/contracts'
+import { BAND_COLORS, bandLabel, formatVisibility, type Language } from '../lib/bands'
+import { formatIst } from '../lib/format'
 
 interface Props {
   data: AnalyzeResponse
   departureIndex: number
-  language: 'en' | 'hi'
+  language: Language
 }
 
-const colors: Record<SegmentBand, string> = {
-  lt200: '#b42318', m200_500: '#ef6820', m500_1000: '#fdb022',
-  m1000_5000: '#84ca66', ge5000: '#16794a', unknown: '#98a2b3',
-}
+const colors = BAND_COLORS
 
 maplibregl.setWorkerUrl(workerUrl)
 
@@ -23,6 +22,9 @@ export function RouteMap({ data, departureIndex, language }: Props) {
   const mapRef = useRef<MapLibreMap | null>(null)
   const [tileFailed, setTileFailed] = useState(false)
   const [mapFailed, setMapFailed] = useState(false)
+  const selectionKey = `${data.requestId}-${departureIndex}`
+  const [selection, setSelection] = useState<{ key: string; segmentId: string } | null>(null)
+  const selectedSegmentId = selection?.key === selectionKey ? selection.segmentId : null
 
   useEffect(() => {
     if (!container.current) return
@@ -52,7 +54,7 @@ export function RouteMap({ data, departureIndex, language }: Props) {
       const assessments = data.departures[departureIndex].assessments
       const features = data.route.segments.map((segment) => {
         const assessment = assessments.find((item) => item.segmentId === segment.id)
-        return { type: 'Feature' as const, properties: { band: assessment?.band ?? 'unknown' }, geometry: segment.geometry }
+        return { type: 'Feature' as const, properties: { segmentId: segment.id, band: assessment?.band ?? 'unknown' }, geometry: segment.geometry }
       })
       map.addSource('segments', { type: 'geojson', data: { type: 'FeatureCollection', features } })
       map.addLayer({
@@ -63,6 +65,12 @@ export function RouteMap({ data, departureIndex, language }: Props) {
           'line-dasharray': ['case', ['==', ['get', 'band'], 'unknown'], ['literal', [2, 2]], ['literal', [1, 0]]],
         },
       })
+      map.on('mouseenter', 'segments', () => { map.getCanvas().style.cursor = 'pointer' })
+      map.on('mouseleave', 'segments', () => { map.getCanvas().style.cursor = '' })
+      map.on('click', 'segments', (e) => {
+        const segId = e.features?.[0]?.properties?.segmentId
+        if (typeof segId === 'string') setSelection({ key: selectionKey, segmentId: segId })
+      })
       const originMarker = new maplibregl.Marker({ color: '#174ea6' }).setLngLat(data.origin.position).setPopup(new maplibregl.Popup().setText(data.origin.name)).addTo(map)
       originMarker.getElement().setAttribute('aria-label', data.origin.name)
       const destinationMarker = new maplibregl.Marker({ color: '#111827' }).setLngLat(data.destination.position).setPopup(new maplibregl.Popup().setText(data.destination.name)).addTo(map)
@@ -72,18 +80,38 @@ export function RouteMap({ data, departureIndex, language }: Props) {
       map.fitBounds(bounds, { padding: 55, maxZoom: 9 })
     })
     return () => { map.remove(); mapRef.current = null }
-  }, [data, departureIndex, language])
+  }, [data, departureIndex, language, selectionKey])
+
+  const selectedSegment = selectedSegmentId ? data.route.segments.find((s) => s.id === selectedSegmentId) : undefined
+  const selectedAssessment = selectedSegmentId ? data.departures[departureIndex]?.assessments.find((a) => a.segmentId === selectedSegmentId) : undefined
 
   return (
     <div className="map-wrap">
       <div ref={container} className={tileFailed || mapFailed ? 'map-hidden' : 'map'} />
-      {(tileFailed || mapFailed) && <MapFallback data={data} departureIndex={departureIndex} />}
+      {(tileFailed || mapFailed) && <MapFallback data={data} departureIndex={departureIndex} onSelectSegment={(segmentId) => setSelection({ key: selectionKey, segmentId })} />}
       {(tileFailed || mapFailed) && <div className="map-fallback-note">{language === 'hi' ? 'मैप टाइल उपलब्ध नहीं — सरल मार्ग दिखाया गया' : 'Map tiles unavailable — simplified route shown'}</div>}
+      {selectedSegment && selectedAssessment && (
+        <div className="segment-info-bar" role="region" aria-live="polite" aria-label={language === 'hi' ? 'चयनित मार्ग खंड विवरण' : 'Selected route segment details'}>
+          <div className="segment-info-head">
+            <strong>
+              <i className="band-dot" style={{ backgroundColor: selectedAssessment.band === 'unknown' ? 'white' : colors[selectedAssessment.band] }} aria-hidden="true" />
+              {language === 'hi' ? `खंड #${selectedSegment.index + 1}` : `Segment #${selectedSegment.index + 1}`} · {bandLabel(selectedAssessment.band, language)}
+            </strong>
+            <button type="button" className="segment-info-close" aria-label={language === 'hi' ? 'बंद करें' : 'Close segment details'} onClick={() => setSelection(null)}>×</button>
+          </div>
+          <div className="segment-info-meta">
+            <span>{formatIst(selectedAssessment.etaMidpointUtc, language)}</span>
+            <span>{formatVisibility(selectedAssessment.visibilityM, language)}</span>
+            {selectedAssessment.status !== 'ok' && <span>{language === 'hi' ? `स्थिति: ${selectedAssessment.status}` : `Status: ${selectedAssessment.status}`}</span>}
+            <span>{language === 'hi' ? 'मिलान अंतर:' : 'Match offset:'} {selectedAssessment.matchOffsetMin !== null ? `${selectedAssessment.matchOffsetMin} min` : '—'}</span>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
-function MapFallback({ data, departureIndex }: { data: AnalyzeResponse; departureIndex: number }) {
+function MapFallback({ data, departureIndex, onSelectSegment }: { data: AnalyzeResponse; departureIndex: number; onSelectSegment: (id: string) => void }) {
   const points = data.route.geometry.coordinates
   const xs = points.map((p) => p[0])
   const ys = points.map((p) => p[1])
@@ -98,7 +126,7 @@ function MapFallback({ data, departureIndex }: { data: AnalyzeResponse; departur
       {data.route.segments.map((segment) => {
         const coords = segment.geometry.coordinates.map(project)
         const band = assessments.find((a) => a.segmentId === segment.id)?.band ?? 'unknown'
-        return <polyline key={segment.id} points={coords.map((p) => p.join(',')).join(' ')} fill="none" stroke={colors[band]} strokeWidth="8" strokeLinecap="round" strokeDasharray={band === 'unknown' ? '10 8' : undefined} />
+        return <polyline key={segment.id} points={coords.map((p) => p.join(',')).join(' ')} fill="none" stroke={colors[band]} strokeWidth="8" strokeLinecap="round" strokeDasharray={band === 'unknown' ? '10 8' : undefined} style={{ cursor: 'pointer' }} onClick={() => onSelectSegment(segment.id)} />
       })}
       <circle cx={project(data.origin.position)[0]} cy={project(data.origin.position)[1]} r="8" fill="#174ea6" />
       <circle cx={project(data.destination.position)[0]} cy={project(data.destination.position)[1]} r="8" fill="#111827" />
