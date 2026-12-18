@@ -24,13 +24,17 @@ function Invoke-ApiRequest {
 
   try {
     $params = @{
-      Method          = $Method
-      Uri             = $Uri
-      Headers         = $Headers
-      UseBasicParsing = $true
+      Method  = $Method
+      Uri     = $Uri
+      Headers = $Headers
     }
-    if ($null -ne $Body) { $params.Body = $Body }
-    if ($null -ne $ContentType) { $params.ContentType = $ContentType }
+    if ($PSVersionTable.PSVersion.Major -ge 7) {
+      $params.SkipHttpErrorCheck = $true
+    } else {
+      $params.UseBasicParsing = $true
+    }
+    if (-not [string]::IsNullOrEmpty($Body)) { $params.Body = $Body }
+    if (-not [string]::IsNullOrEmpty($ContentType)) { $params.ContentType = $ContentType }
 
     $resp = Invoke-WebRequest @params
     $statusCode = [int]$resp.StatusCode
