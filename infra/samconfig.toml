@@ -9,4 +9,4 @@ s3_prefix = "fogahead-api"
 region = "ap-south-1"
 capabilities = "CAPABILITY_IAM"
 confirm_changeset = true
-parameter_overrides = "AllowedOrigins=\"http://localhost:5173\""
+parameter_overrides = "AllowedOrigins=\"http://localhost:5173,https://fog-ahead.amplify.app\""
