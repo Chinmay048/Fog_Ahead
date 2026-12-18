@@ -46,6 +46,8 @@ All analysis runs in the Lambda function, so there is one copy of the logic and 
 
 Every result is labelled as one of: **live**, **recorded** (a genuinely captured past forecast), or **Synthetic illustration** (`synthetic` mode). Recorded and synthetic results are shown only when the user explicitly opens them.
 
+Note: The deployed Lambda API returns `404 SAMPLE_NOT_AVAILABLE` for API-side `dataMode: "synthetic"` or `"recorded"` because sample fixtures are served statically by the frontend (`/analyze.mock.json` and `/analyze.partial.json`).
+
 ## Tech stack
 
 - Frontend: React, Vite, TypeScript, Tailwind, MapLibre GL JS
