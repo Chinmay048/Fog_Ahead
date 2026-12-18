@@ -7,3 +7,8 @@ dist/
 *.log
 docs/PLAYBOOK.md
 *.tsbuildinfo
+apps/api/dist-lambda/
+*.pem
+*.key
+fixtures/raw/open-meteo.json
+fixtures/raw/routes-v2*.json

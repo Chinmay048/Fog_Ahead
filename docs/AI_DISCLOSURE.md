@@ -11,3 +11,5 @@
 | Antigravity (Gemini 4 Hydrogen) | Log decisions & data quality, audit API/engine tests, add SAM $default route and deployed smoke suite | 2026-12-17 |
 | Copilot SDK in VS Code | Repository inspection, frontend implementation, builds/tests, and browser visual verification | 2026-12-17 |
 | Copilot SDK in VS Code | Dashboard polish: map prominence, full language toggle, responsive/accessibility, fixture comparison tests | 2026-12-17 |
+| Gemini (chat) | Diagnosed Lambda ImportModuleError, workspace esbuild bundling, AllowedOrigins CORS list, smoke.ps1 PS 7 fix, and deploy evidence | 2026-12-18 |
+| Claude | Planning, prompt writing, and review of this project | 2026-12-18 |
