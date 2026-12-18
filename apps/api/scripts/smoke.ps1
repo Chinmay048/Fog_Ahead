@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 $ErrorActionPreference = "Stop"
 
 if (-not $env:API_URL) {
