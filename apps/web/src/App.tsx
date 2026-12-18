@@ -25,7 +25,7 @@ const copy = {
     forecastNotice: 'These are forecast visibility values, not actual road observations.',
     etaNotice: 'Arrival times are approximated.', unable: 'Unable to show analysis',
     openComplete: 'Open complete sample', dataSource: 'Data source & freshness',
-    provider: 'Provider', routeSource: 'Route source', routeBadge: 'Fallback / approx. ETA', warnings: 'Warnings', fetched: 'Fetched', window: 'Coverage window', notSupplied: 'Not supplied',
+    provider: 'Provider', routeSource: 'Route source', routeBadge: 'Fallback / approx. ETA', etaBadge: 'Approx. ETA', warnings: 'Warnings', limitationsTitle: 'About this forecast', fetched: 'Fetched', window: 'Coverage window', notSupplied: 'Not supplied',
     below: 'below 1 km visibility', routeMap: 'Route visibility map', legend: 'Map legend',
     under200: 'Under 200 m', m200: '200–500 m', m500: '500–1,000 m', m1000: '1–5 km', over5000: '5 km or more',
     recommended: 'Lower forecast exposure', unknownsAreNotGood: 'Unknown areas are not known to be safe.',
@@ -45,7 +45,7 @@ const copy = {
     forecastNotice: 'ये पूर्वानुमान दृश्यता हैं, सड़क पर वास्तविक स्थिति नहीं।',
     etaNotice: 'आगमन समय अनुमानित है।', unable: 'विश्लेषण नहीं दिखाया जा सका',
     openComplete: 'पूर्ण नमूना खोलें', dataSource: 'डेटा स्रोत और ताज़गी',
-    provider: 'प्रदाता', routeSource: 'मार्ग स्रोत', routeBadge: 'फ़ॉलबैक / अनुमानित ETA', warnings: 'चेतावनियाँ', fetched: 'प्राप्त समय', window: 'उपलब्धता अवधि', notSupplied: 'उपलब्ध नहीं',
+    provider: 'प्रदाता', routeSource: 'मार्ग स्रोत', routeBadge: 'फ़ॉलबैक / अनुमानित ETA', etaBadge: 'अनुमानित ETA', warnings: 'चेतावनियाँ', limitationsTitle: 'इस पूर्वानुमान के बारे में', fetched: 'प्राप्त समय', window: 'उपलब्धता अवधि', notSupplied: 'उपलब्ध नहीं',
     below: '1 किलोमीटर से कम दृश्यता', routeMap: 'मार्ग दृश्यता मानचित्र', legend: 'मानचित्र संकेत',
     under200: '200 मीटर से कम', m200: '200–500 मीटर', m500: '500–1,000 मीटर', m1000: '1–5 किमी', over5000: '5 किमी या अधिक',
     recommended: 'कम पूर्वानुमान जोखिम', unknownsAreNotGood: 'अज्ञात क्षेत्र सुरक्षित होने के रूप में नहीं माने जाते।',
@@ -201,9 +201,11 @@ function App() {
                   <dt>{t.routeSource}</dt>
                   <dd>
                     {data.route.source}
-                    {(data.route.source !== 'amazon-location-routes-v2' || data.warnings.some((w) => w.code === 'ETA_APPROXIMATED' || w.code === 'ROUTE_PREDEFINED')) && (
-                      <span className="route-badge"> · {t.routeBadge}</span>
-                    )}
+                    {data.route.source !== 'amazon-location-routes-v2' || data.warnings.some((w) => w.code === 'ROUTE_PREDEFINED')
+                      ? <span className="route-badge"> · {t.routeBadge}</span>
+                      : data.warnings.some((w) => w.code === 'ETA_APPROXIMATED')
+                        ? <span className="route-badge"> · {t.etaBadge}</span>
+                        : null}
                   </dd>
                 </div>
                 <div><dt>{t.fetched}</dt><dd>{formatIst(data.forecast.fetchedAtUtc, language)}</dd></div>
@@ -215,7 +217,10 @@ function App() {
                   <ul>{data.warnings.map((w) => <li key={w.code}>{warningText(w.code, w.message, language)}</li>)}</ul>
                 </div>
               )}
-              <ul>{limitations.map((item) => <li key={item}>{item}</li>)}</ul>
+              <details className="limitations-box">
+                <summary>{t.limitationsTitle}</summary>
+                <ul>{limitations.map((item) => <li key={item}>{item}</li>)}</ul>
+              </details>
             </section>
           </section>
         )}
