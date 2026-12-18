@@ -17,3 +17,4 @@
 | Antigravity (Gemini 4 Hydrogen) | Set Amplify production VITE_API_BASE_URL, redeploy SAM CORS, run live verification and security checks | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Fix web lint/title/synthetic labels/DISTANCE_DISCREPANCY copy, add PowerShell 7 guard to smoke.ps1, write CREDITS/CONTRIBUTIONS/handoff docs, update README/STATUS, run full verification | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Clarify ETA badge, add About this forecast disclosure, enable MapLibre attributionControl, gitignore amplify.jsonc, update README, push and verify Amplify | 2026-12-18 |
+| Antigravity (Gemini 4 Hydrogen) | Add 6-band breakdown table/bar, interactive map segment details, web unit tests, and sync PROVIDERS/DECISIONS/DATA_QUALITY docs | 2026-12-18 |

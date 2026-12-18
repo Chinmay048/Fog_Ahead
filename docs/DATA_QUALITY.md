@@ -99,7 +99,7 @@ The following checks were run during Member 3 verification:
 | Contracts package build | Passed |
 | Engine package build | Passed |
 | Workspace TypeScript typecheck | Passed |
-| Engine test suite | 30/30 passed |
+| Engine test suite | 30/30 passed (70/70 repo total as of commit `f36ab80`) |
 | Engine test files | 2/2 passed |
 | Runnable synthetic sample | Executed successfully |
 
@@ -120,6 +120,7 @@ npm run sample -w @fogahead/engine
 - ETA is approximate when complete routing spans are unavailable.
 - A missing or unusable forecast value remains unknown; it must not be interpreted as safe.
 - Synthetic fixture results demonstrate engine behavior, not real-world forecast accuracy.
+- `fixtures/analyze.recorded.json` and `fixtures/raw/predefined-route.json` are not present in the repository (deployed Lambda returns `404 SAMPLE_NOT_AVAILABLE` for `dataMode: "recorded"`).
 - Provider-specific data quality and live-data reliability depend on the upstream integration.
 
 ## 11. Reproduction commands
