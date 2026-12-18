@@ -3,54 +3,53 @@ import type { AnalyzeRequest, AnalyzeResponse } from '@fogahead/contracts'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 const REQUEST_TIMEOUT_MS = 20_000
 
-async function fetchJson(url: string, init?: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<{ response: Response; payload: unknown }> {
+export type ApiErrorCode = 'timeout' | 'network' | 'not_configured' | 'server' | 'invalid_response'
+
+export class ApiRequestError extends Error {
+  readonly code: ApiErrorCode
+  constructor(code: ApiErrorCode) {
+    super(code)
+    this.code = code
+  }
+}
+
+async function fetchJson(url: string, init?: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<unknown> {
   const controller = new AbortController()
   const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs)
-  let response: Response
   try {
-    response = await fetch(url, { ...init, signal: controller.signal })
-  } catch (error) {
-    if (controller.signal.aborted) throw new Error('The request timed out. Please try again.', { cause: error })
-    throw new Error('Unable to reach the service. Check your connection and try again.', { cause: error })
+    let response: Response
+    try {
+      response = await fetch(url, { ...init, signal: controller.signal })
+    } catch (error) {
+      if (controller.signal.aborted) throw new ApiRequestError('timeout')
+      throw new ApiRequestError(error instanceof Error ? 'network' : 'network')
+    }
+    const text = await response.text()
+    if (!response.ok) throw new ApiRequestError('server')
+    if (!text.trim()) throw new ApiRequestError('invalid_response')
+    try { return JSON.parse(text) as unknown } catch { throw new ApiRequestError('invalid_response') }
   } finally {
     globalThis.clearTimeout(timeout)
   }
-  const text = await response.text()
-  let payload: unknown = null
-  if (text.trim()) {
-    try { payload = JSON.parse(text) } catch {
-      payload = null
-    }
-  }
-  return { response, payload }
 }
 
 export async function analyze(request: AnalyzeRequest): Promise<AnalyzeResponse> {
-  if (!apiBaseUrl) throw new Error('Live API is not configured. Add VITE_API_BASE_URL or use a sample scenario.')
-  const { response, payload } = await fetchJson(`${apiBaseUrl}/v1/analyze`, {
+  if (!apiBaseUrl) {
+    if (import.meta.env.DEV) console.warn('[FogAhead] Forecast API base URL is not configured.')
+    throw new ApiRequestError('not_configured')
+  }
+  const payload = await fetchJson(`${apiBaseUrl}/v1/analyze`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
   })
-  if (!response.ok) {
-    if (isRecord(payload) && isRecord(payload.error) && typeof payload.error.message === 'string') {
-      throw new Error(payload.error.message)
-    }
-    throw new Error(`The service could not complete the request (${response.status}).`)
-  }
-  if (!isAnalyzeResponse(payload)) {
-    throw new Error('The API returned an incomplete or unsupported response.')
-  }
+  if (!isAnalyzeResponse(payload)) throw new ApiRequestError('invalid_response')
   return payload
 }
 
 export async function loadFixture(name: 'mock' | 'partial'): Promise<AnalyzeResponse> {
-  const { response, payload } = await fetchJson(`/analyze.${name}.json`)
-  if (!response.ok) throw new Error(`The sample scenario could not be loaded (${response.status}).`)
-  if (payload === null) throw new Error('The sample scenario contains invalid or empty data.')
-  if (!isAnalyzeResponse(payload)) {
-    throw new Error('The sample scenario is incomplete.')
-  }
+  const payload = await fetchJson(`/analyze.${name}.json`)
+  if (!isAnalyzeResponse(payload)) throw new ApiRequestError('invalid_response')
   return payload
 }
 
@@ -66,15 +65,11 @@ function isAnalyzeResponse(value: unknown): value is AnalyzeResponse {
   if (typeof value.route.sourceLabel !== 'string' || typeof value.route.source !== 'string' ||
       typeof value.route.etaMethod !== 'string' || typeof value.route.attribution !== 'string' ||
       !isRecord(value.route.geometry) || !Array.isArray(value.route.geometry.coordinates) ||
-      !Array.isArray(value.route.segments) ||
-      !value.route.segments.every((segment) => isRecord(segment) && typeof segment.id === 'string' &&
-        isRecord(segment.geometry) && Array.isArray(segment.geometry.coordinates))) return false
+      !Array.isArray(value.route.segments)) return false
   if (typeof value.forecast.provider !== 'string' || typeof value.forecast.mode !== 'string' ||
       typeof value.forecast.fetchedAtUtc !== 'string' || typeof value.forecast.attribution !== 'string') return false
   if (!value.departures.every((departure) => isRecord(departure) && typeof departure.departureUtc === 'string' &&
-      typeof departure.arrivalUtc === 'string' && isRecord(departure.totals) &&
-      Array.isArray(departure.assessments) &&
-      departure.assessments.every((assessment) => isRecord(assessment) && typeof assessment.segmentId === 'string'))) return false
+      typeof departure.arrivalUtc === 'string' && isRecord(departure.totals) && Array.isArray(departure.assessments))) return false
   if (!isRecord(value.origin) || !isRecord(value.destination) ||
       !Array.isArray(value.origin.position) || !Array.isArray(value.destination.position)) return false
   return value.warnings.every((warning) => isRecord(warning) && typeof warning.code === 'string' && typeof warning.message === 'string') &&

@@ -4,11 +4,13 @@ import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { AnalyzeResponse, SegmentBand } from '@fogahead/contracts'
+import { copy } from '../i18n'
+import type { Language } from '../i18n'
 
 interface Props {
   data: AnalyzeResponse
   departureIndex: number
-  language: 'en' | 'hi'
+  language: Language
 }
 
 const colors: Record<SegmentBand, string> = {
@@ -43,8 +45,8 @@ export function RouteMap({ data, departureIndex, language }: Props) {
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     const zoomIn = container.current?.querySelector('.maplibregl-ctrl-zoom-in')
     const zoomOut = container.current?.querySelector('.maplibregl-ctrl-zoom-out')
-    if (zoomIn instanceof HTMLElement) zoomIn.setAttribute('aria-label', language === 'hi' ? 'ज़ूम बढ़ाएँ' : 'Zoom in')
-    if (zoomOut instanceof HTMLElement) zoomOut.setAttribute('aria-label', language === 'hi' ? 'ज़ूम घटाएँ' : 'Zoom out')
+    if (zoomIn instanceof HTMLElement) zoomIn.setAttribute('aria-label', copy[language].zoomIn)
+    if (zoomOut instanceof HTMLElement) zoomOut.setAttribute('aria-label', copy[language].zoomOut)
     map.on('error', (event) => {
       if ('source' in event || 'tile' in event) setTileFailed(true)
     })
@@ -52,7 +54,7 @@ export function RouteMap({ data, departureIndex, language }: Props) {
       const assessments = data.departures[departureIndex].assessments
       const features = data.route.segments.map((segment) => {
         const assessment = assessments.find((item) => item.segmentId === segment.id)
-        return { type: 'Feature' as const, properties: { band: assessment?.band ?? 'unknown' }, geometry: segment.geometry }
+        return { type: 'Feature' as const, properties: { band: assessment?.band ?? 'unknown', segmentId: segment.id }, geometry: segment.geometry }
       })
       map.addSource('segments', { type: 'geojson', data: { type: 'FeatureCollection', features } })
       map.addLayer({
@@ -62,6 +64,18 @@ export function RouteMap({ data, departureIndex, language }: Props) {
           'line-color': ['match', ['get', 'band'], 'lt200', colors.lt200, 'm200_500', colors.m200_500, 'm500_1000', colors.m500_1000, 'm1000_5000', colors.m1000_5000, 'ge5000', colors.ge5000, colors.unknown],
           'line-dasharray': ['case', ['==', ['get', 'band'], 'unknown'], ['literal', [2, 2]], ['literal', [1, 0]]],
         },
+      })
+      map.on('click', 'segments', (event) => {
+        const feature = event.features?.[0]
+        const segmentId = feature?.properties?.segmentId as string | undefined
+        const assessment = data.departures[departureIndex].assessments.find((item) => item.segmentId === segmentId)
+        const band = assessment?.band ?? 'unknown'
+        const bandText = bandName(band, language)
+        const metres = data.route.segments.find((segment) => segment.id === segmentId)?.startM ?? 0
+        const time = assessment?.etaMidpointUtc ? new Date(assessment.etaMidpointUtc).toLocaleTimeString(language === 'hi' ? 'hi-IN' : 'en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }) : ''
+        new maplibregl.Popup({ closeButton: true }).setLngLat(event.lngLat)
+          .setHTML(`<strong>${bandText}</strong><br>${(metres / 1000).toFixed(1)} km · ${time} IST`)
+          .addTo(map)
       })
       const originMarker = new maplibregl.Marker({ color: '#174ea6' }).setLngLat(data.origin.position).setPopup(new maplibregl.Popup().setText(data.origin.name)).addTo(map)
       originMarker.getElement().setAttribute('aria-label', data.origin.name)
@@ -77,13 +91,13 @@ export function RouteMap({ data, departureIndex, language }: Props) {
   return (
     <div className="map-wrap">
       <div ref={container} className={tileFailed || mapFailed ? 'map-hidden' : 'map'} />
-      {(tileFailed || mapFailed) && <MapFallback data={data} departureIndex={departureIndex} />}
-      {(tileFailed || mapFailed) && <div className="map-fallback-note">{language === 'hi' ? 'मैप टाइल उपलब्ध नहीं — सरल मार्ग दिखाया गया' : 'Map tiles unavailable — simplified route shown'}</div>}
+      {(tileFailed || mapFailed) && <MapFallback data={data} departureIndex={departureIndex} language={language} />}
+      {(tileFailed || mapFailed) && <div className="map-fallback-note">{copy[language].mapFallback}</div>}
     </div>
   )
 }
 
-function MapFallback({ data, departureIndex }: { data: AnalyzeResponse; departureIndex: number }) {
+function MapFallback({ data, departureIndex, language }: { data: AnalyzeResponse; departureIndex: number; language: Language }) {
   const points = data.route.geometry.coordinates
   const xs = points.map((p) => p[0])
   const ys = points.map((p) => p[1])
@@ -94,7 +108,7 @@ function MapFallback({ data, departureIndex }: { data: AnalyzeResponse; departur
   const project = (p: [number, number]) => [36 + ((p[0] - minX) / (maxX - minX || 1)) * 528, 274 - ((p[1] - minY) / (maxY - minY || 1)) * 218] as [number, number]
   const assessments = data.departures[departureIndex].assessments
   return (
-    <svg className="fallback-map" viewBox="0 0 600 320" role="img" aria-label="Simplified route map">
+    <svg className="fallback-map" viewBox="0 0 600 320" role="img" aria-label={copy[language].simplifiedRouteMap}>
       {data.route.segments.map((segment) => {
         const coords = segment.geometry.coordinates.map(project)
         const band = assessments.find((a) => a.segmentId === segment.id)?.band ?? 'unknown'
@@ -104,4 +118,17 @@ function MapFallback({ data, departureIndex }: { data: AnalyzeResponse; departur
       <circle cx={project(data.destination.position)[0]} cy={project(data.destination.position)[1]} r="8" fill="#111827" />
     </svg>
   )
+}
+
+function bandName(band: SegmentBand, language: Language) {
+  const t = copy[language]
+  const names: Record<SegmentBand, string> = {
+    lt200: t.veryDenseFog,
+    m200_500: t.denseFog,
+    m500_1000: t.moderateFog,
+    m1000_5000: t.lightHaze,
+    ge5000: t.clear,
+    unknown: t.noForecastData,
+  }
+  return names[band]
 }

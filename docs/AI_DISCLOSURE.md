@@ -12,3 +12,9 @@
 | Copilot SDK in VS Code | Repository inspection and frontend engineering audit | 2026-12-17 |
 | Copilot SDK in VS Code | Independent code review and fix verification | 2026-12-17 |
 | Copilot SDK in VS Code | Frontend QA API tests and browser verification | 2026-12-17 |
+| Copilot SDK in VS Code | Repository inspection and frontend refactor planning | 2026-12-18 |
+| Copilot SDK in VS Code | Stage (1,3,4) frontend refactor: i18n foundation, single/compare mode toggle, presets, demo gating | 2026-12-18 |
+| Copilot SDK in VS Code | Stage 2 frontend refactor: verdict card, single-mode result cleanup, largest-remainder rounding, technical details and footer | 2026-12-18 |
+| Copilot SDK in VS Code | Stage 1 gap fixes and stage 3 combobox/form: plain-language bands, verdict wording, lazy map, i18n map text, locations and forecast-window validation | 2026-12-18 |
+| Copilot SDK in VS Code | Frontend gap fixes: combobox wiring, dynamic departure defaults, safety-copy audit, route notices, API error handling, and restricted sample assets | 2026-12-18 |
+| Copilot SDK in VS Code | Combobox remount/sync fix, forecast verdict wording, typed API errors, IST verification, and config-root asset output fixes | 2026-12-18 |

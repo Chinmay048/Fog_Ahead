@@ -8,6 +8,43 @@
 h1 { font-size:clamp(38px,5vw,64px); line-height:.98; letter-spacing:-.04em; margin:0 0 18px; max-width:650px; }
 .hero-subtitle { font-size:20px; line-height:1.45; color:#526070; max-width:600px; }
 .route-card { background:white; border:1px solid #dde4ee; border-radius:18px; padding:22px; box-shadow:0 18px 50px rgba(23,78,166,.12); display:grid; gap:14px; }
+.combobox { position:relative; display:grid; gap:7px; }
+.combobox label { color:#344054; font-size:13px; font-weight:800; }
+.combobox-list { position:absolute; z-index:20; top:70px; left:0; right:0; margin:0; padding:4px; list-style:none; background:white; border:1px solid #cbd5e1; border-radius:9px; box-shadow:0 8px 24px rgba(16,24,40,.16); }
+.combobox-list button { width:100%; min-height:44px; border:0; background:white; text-align:left; padding:8px 10px; }
+.combobox-list li.active button,.combobox-list button:hover { background:#eff6ff; color:#174ea6; }
+.swap-button,.corridor-chips button { min-height:44px; border:1px solid #cbd5e1; background:white; color:#174ea6; border-radius:999px; padding:8px 12px; font-weight:700; }
+.corridor-chips { display:flex; gap:8px; flex-wrap:wrap; }
+.form-error { margin:0; color:#991b1b; font-size:14px; }
+.route-notice { margin-top:12px; padding:12px 14px; border:1px solid #fed7aa; border-left:4px solid #c2410c; border-radius:10px; background:#fff7ed; color:#7c2d12; font-size:14px; }
+.map-skeleton { height:520px; border-radius:14px; background:linear-gradient(90deg,#dfe7ef 25%,#eef3f7 50%,#dfe7ef 75%); background-size:200% 100%; animation:skeleton 1.3s infinite; }
+@keyframes skeleton { to { background-position:-200% 0; } }
+.legend span { display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:6px; }
+.legend span b { grid-column:2; }.legend span small { grid-column:2; color:#475467; font-size:12px; }
+.verdict-card { display:flex; align-items:center; gap:14px; margin-top:20px; padding:18px 20px; border-radius:14px; border:1px solid #b9e3c9; background:#effaf3; color:#14532d; }
+.verdict-card.verdict-caution { background:#fff7ed; border-color:#fed7aa; color:#7c2d12; }
+.verdict-card.verdict-delay { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+.verdict-icon { display:grid; place-items:center; width:44px; height:44px; flex:none; border-radius:50%; background:#166534; color:white; font-size:22px; font-weight:900; }
+.verdict-caution .verdict-icon { background:#c2410c; }
+.verdict-delay .verdict-icon { background:#b91c1c; }
+.verdict-card p { margin:0 0 2px; font-size:13px; font-weight:800; text-transform:uppercase; letter-spacing:.08em; }
+.verdict-card h2 { margin:0 0 3px; font-size:24px; }
+.verdict-card span { font-size:14px; }
+.band-breakdown { display:grid; gap:6px; margin-top:14px; }
+.band-breakdown div { display:flex; justify-content:space-between; gap:8px; border-top:1px solid #eaecf0; padding-top:6px; font-size:13px; }
+.technical-details { margin-top:20px; background:#172033; color:#ffffff; border-radius:14px 14px 0 0; padding:16px 20px; }
+.technical-details summary { min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:800; }
+.technical-details dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; color:#ffffff; }
+.technical-details dl div { background:#2b3446; border-radius:8px; padding:10px; }
+.technical-details dt { color:#e5e7eb; font-size:13px; }
+.technical-details dd { margin-top:4px; color:#ffffff; }
+.technical-details ul { color:#ffffff; }
+.powered-footer { display:flex; justify-content:space-between; gap:12px; padding:14px 20px; background:#0f172a; color:#ffffff; border-radius:0 0 14px 14px; font-size:13px; }
+.mode-toggle { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; background:#edf2f7; border-radius:12px; }
+.mode-toggle button { min-height:44px; border:0; border-radius:9px; background:transparent; color:#475467; font-weight:800; }
+.mode-toggle button.active { background:white; color:#174ea6; box-shadow:0 2px 8px rgba(16,24,40,.12); }
+.time-presets { display:flex; gap:8px; flex-wrap:wrap; }
+.time-presets button { min-height:44px; border:1px solid #cbd5e1; border-radius:999px; background:white; color:#174ea6; padding:8px 12px; font-weight:700; }
 .route-card label { color:#344054; font-size:13px; font-weight:800; display:grid; gap:7px; }
 select,input { width:100%; border:1px solid #b8c2d1; border-radius:9px; background:white; color:#172033; padding:12px; }
 .time-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
@@ -69,6 +106,8 @@ select,input { width:100%; border:1px solid #b8c2d1; border-radius:9px; backgrou
   .provenance dl { grid-template-columns:1fr; }
 }
 @media(max-width:600px){
+  .technical-details dl { grid-template-columns:1fr; }
+  .powered-footer { flex-direction:column; }
   .topbar { height:60px;padding:0 16px; }.hero-panel { padding:28px 16px 32px; } h1 { font-size:40px; }.hero-subtitle { font-size:17px; }
   .route-card { padding:16px; }.time-grid { grid-template-columns:1fr; }.results { padding:20px 16px 48px; }
   .data-banner { flex-direction:column; }.map-wrap { height:380px; }.comparison-cards { grid-template-columns:1fr; }

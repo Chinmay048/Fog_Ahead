@@ -33,7 +33,7 @@ describe('analyzeApi', () => {
   it('handles network failures', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('socket closed')))
     const { analyze } = await loadApi()
-    await expect(analyze(request)).rejects.toThrow('Unable to reach the service')
+    await expect(analyze(request)).rejects.toMatchObject({ code: 'network' })
   })
 
   it('handles request timeout', async () => {
@@ -43,7 +43,7 @@ describe('analyzeApi', () => {
     })))
     const { analyze } = await loadApi()
     const pending = analyze(request)
-    const rejection = expect(pending).rejects.toThrow('timed out')
+    const rejection = expect(pending).rejects.toMatchObject({ code: 'timeout' })
     await vi.advanceTimersByTimeAsync(20_000)
     await rejection
   })
@@ -51,31 +51,31 @@ describe('analyzeApi', () => {
   it.each([400, 500])('handles HTTP %i responses', async (status) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('gateway unavailable', { status })))
     const { analyze } = await loadApi()
-    await expect(analyze(request)).rejects.toThrow(`could not complete the request (${status})`)
+    await expect(analyze(request)).rejects.toMatchObject({ code: 'server' })
   })
 
   it('handles invalid JSON', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{not-json', { status: 200 })))
     const { analyze } = await loadApi()
-    await expect(analyze(request)).rejects.toThrow('incomplete or unsupported')
+    await expect(analyze(request)).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
   it('handles empty success responses', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 200 })))
     const { analyze } = await loadApi()
-    await expect(analyze(request)).rejects.toThrow('incomplete or unsupported')
+    await expect(analyze(request)).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
   it('handles malformed success payloads', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ schemaVersion: '1.0', departures: [] }), { status: 200 })))
     const { analyze } = await loadApi()
-    await expect(analyze(request)).rejects.toThrow('incomplete or unsupported')
+    await expect(analyze(request)).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
-  it('preserves structured API error messages', async () => {
+  it('does not expose structured server error messages', async () => {
     const error = { schemaVersion: '1.0', requestId: 'req-1', error: { code: 'DEPARTURE_OUT_OF_RANGE', message: 'Departures are outside the supported window.', retryable: false } }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(error), { status: 400 })))
     const { analyze } = await loadApi()
-    await expect(analyze(request)).rejects.toThrow('Departures are outside the supported window.')
+    await expect(analyze(request)).rejects.toMatchObject({ code: 'server' })
   })
 })
