@@ -6,6 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc -b",
+    "bundle": "esbuild src/handler.ts --bundle --platform=node --target=node22 --format=esm --sourcemap --outfile=dist-lambda/handler.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "test": "vitest run",
     "capture": "tsx scripts/capture.ts",
     "explore": "tsx scripts/explore-hours.ts"

@@ -3,10 +3,10 @@ Transform: AWS::Serverless-2016-10-31
 Description: FogAhead visibility-exposure comparison API
 
 Parameters:
-  AllowedOrigin:
-    Type: String
+  AllowedOrigins:
+    Type: CommaDelimitedList
     Default: http://localhost:5173
-    Description: Allowed CORS origin for the web client
+    Description: Allowed CORS origins for the web client
   MaxHorizonH:
     Type: Number
     Default: 72
@@ -37,8 +37,7 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       CorsConfiguration:
-        AllowOrigins:
-          - !Ref AllowedOrigin
+        AllowOrigins: !Ref AllowedOrigins
         AllowMethods:
           - GET
           - POST
@@ -58,7 +57,7 @@ Resources:
   AnalyzeFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: ../apps/api
+      CodeUri: ../apps/api/dist-lambda
       Handler: handler.handler
       Environment:
         Variables:
@@ -91,17 +90,6 @@ Resources:
             ApiId: !Ref FogAheadHttpApi
             Path: $default
             Method: ANY
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: false
-        Target: es2022
-        Format: esm
-        Sourcemap: true
-        OutExtension:
-          - .js=.mjs
-        EntryPoints:
-          - src/handler.ts
 
 Outputs:
   ApiUrl:
