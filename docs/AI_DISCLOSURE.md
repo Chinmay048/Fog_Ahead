@@ -14,3 +14,4 @@
 | Gemini (chat) | Diagnosed Lambda ImportModuleError, workspace esbuild bundling, AllowedOrigins CORS list, smoke.ps1 PS 7 fix, and deploy evidence | 2026-12-18 |
 | Claude | Planning, prompt writing, and review of this project | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Add amplify.yml for AWS Amplify Hosting monorepo build and verify web build | 2026-12-18 |
+| Antigravity (Gemini 4 Hydrogen) | Set Amplify production VITE_API_BASE_URL, redeploy SAM CORS, run live verification and security checks | 2026-12-18 |

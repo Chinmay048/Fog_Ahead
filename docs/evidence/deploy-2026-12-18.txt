@@ -1,0 +1,82 @@
+FogAhead Deploy & Security Verification Evidence (2026-12-18)
+================================================================
+
+1. Preflight & Identity
+-----------------------
+AWS Profile: fogahead
+AWS Region: ap-south-1
+Caller ARN: arn:aws:iam::<REDACTED>:user/fogahead-deployer
+
+2. Amplify Gen 3 Hosting & Environment
+--------------------------------------
+App: fog-ahead
+Amplify URL: https://fog-ahead.amplify.app
+Env var VITE_API_BASE_URL (production, PLAINTEXT): https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com
+Production Redeploy: DeploymentID 61twlbgjci (SUCCEEDED)
+HTTP GET https://fog-ahead.amplify.app/ -> 200
+HTTP GET https://fog-ahead.amplify.app/analyze.mock.json -> 200
+
+3. SAM CORS Redeploy & OPTIONS Preflight Verification
+-----------------------------------------------------
+Stack: fogahead-api
+API URL: https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com
+samconfig.toml AllowedOrigins: http://localhost:5173,https://fog-ahead.amplify.app
+
+OPTIONS /v1/analyze (Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type):
+- Origin: https://fog-ahead.amplify.app
+  Status: HTTP/1.1 204 No Content
+  access-control-allow-origin: https://fog-ahead.amplify.app
+  access-control-allow-methods: GET,OPTIONS,POST
+  access-control-allow-headers: content-type
+  vary: origin
+- Origin: http://localhost:5173
+  Status: HTTP/1.1 204 No Content
+  access-control-allow-origin: http://localhost:5173
+  access-control-allow-methods: GET,OPTIONS,POST
+  access-control-allow-headers: content-type
+  vary: origin
+- Origin: https://evil.example
+  Status: HTTP/1.1 204 No Content
+  (no access-control-allow-* headers returned)
+
+4. Live API Smoke Suite (pwsh -File .\apps\api\scripts\smoke.ps1)
+-----------------------------------------------------------------
+Check                       Result Status LatencyMs Detail
+-----                       ------ ------ --------- ------
+1. GET /v1/health           PASS      200    264.80 status=ok
+2. POST /v1/analyze (live)  PASS      200   1063.70 mode=live segs=22 distM=212726 bandsOk=True timingOk=True
+3. Departure beyond horizon PASS      400     83.60 code=DEPARTURE_OUT_OF_RANGE
+4. Malformed JSON           PASS      400     88.40 code=INVALID_REQUEST
+5. Unknown place            PASS      400     81.10 code=UNKNOWN_PLACE
+6. Same departure twice     PASS      400     81.30 code=INVALID_REQUEST
+7. Unknown path             PASS      404     86.70 code=INVALID_REQUEST
+8. Wrong method             PASS      405    108.40 code=INVALID_REQUEST
+9a. CORS allowed origin     PASS      204    181.20 acao=http://localhost:5173
+9b. CORS disallowed origin  PASS      204     65.50 acao=
+
+Result: 10/10 PASS (exit 0)
+
+5. Security & Hygiene Checks
+----------------------------
+IAM Access Keys (fogahead-deployer):
+  Total: 1 | Active: 1 (2026-12-17T12:08:08+00:00) | Inactive: 0
+
+infra/template.yaml:
+  - Lambda role action: ONLY geo-routes:CalculateRoutes (note: Resource: "*" present)
+  - API Gateway throttling: ThrottlingRateLimit=5, ThrottlingBurstLimit=10
+  - Lambda env vars: MAX_HORIZON_H, WEATHER_MODEL, ROUTING_OSRM_URL, TARGET_AWS_REGION (no reserved AWS_REGION or secrets)
+  - CloudWatch log retention: 14 days
+  - Lambda runtime: nodejs22.x (future upgrade to nodejs24.x recommended)
+
+Frontend & Dependency Security:
+  - npm run lint -w apps/web: FAILED (3 errors in apps/web/src/services/analyzeApi.ts: preserve-caught-error x2, no-useless-assignment x1; 0 warnings)
+  - npm audit --omit=dev: critical=0, high=0, moderate=0, low=0, total=0
+  - apps/web/src/ scan: 0 dangerouslySetInnerHTML/innerHTML/eval/new Function/hardcoded secrets; VITE_ vars limited to VITE_API_BASE_URL and VITE_MAP_STYLE_URL
+
+Amplify Response Security Headers (https://fog-ahead.amplify.app/):
+  - Present: Strict-Transport-Security (max-age=47304000), X-Content-Type-Options (nosniff)
+  - Absent: x-frame-options, referrer-policy, content-security-policy
+
+Repo Secret Scan (tracked files & docs/evidence/):
+  - 0 AWS 12-digit account IDs, 0 AKIA keys, 0 private keys
+  - Gitignored verified: .env, *.pem, *.key, apps/api/dist-lambda/, fixtures/raw/open-meteo.json, fixtures/raw/routes-v2.json
