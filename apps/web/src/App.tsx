@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { AnalyzeResponse } from '@fogahead/contracts'
 import { copy } from './i18n'
 import type { Language } from './i18n'
@@ -12,7 +12,9 @@ import { VerdictCard } from './components/VerdictCard'
 import { TechnicalDetails } from './components/TechnicalDetails'
 import { formatIst } from './lib/format'
 import { IST_OFFSET_MS, defaultDepartureLocals, departureValidation, istLocalToUtc, utcToIstLocal } from './lib/departure'
+import type { DepartureValidationCode } from './lib/departure'
 import { roundBandKilometres } from './lib/rounding'
+import { canShowCompareResults, parseAppSearch, serializeAppSearch, shareOrCopy, visibleDepartures } from './lib/urlState'
 import './App.css'
 
 const RouteMap = lazy(async () => {
@@ -22,31 +24,76 @@ const RouteMap = lazy(async () => {
 
 type LoadState = 'empty' | 'loading' | 'ready' | 'error'
 
-function App() {
-  const [language, setLanguage] = useState<Language>('en')
-  const [mode, setMode] = useState<AppMode>(() => {
-    if (!localStorage.getItem('fogahead-visited')) {
-      localStorage.setItem('fogahead-visited', '1')
-      return 'single'
-    }
-    return localStorage.getItem('fogahead-mode') === 'compare' ? 'compare' : 'single'
+const placeIds = locations.map((place) => place.id)
+
+function readInitialState() {
+  const [defaultA, defaultB] = defaultDepartureLocals()
+  const visited = Boolean(localStorage.getItem('fogahead-visited'))
+  if (!visited) localStorage.setItem('fogahead-visited', '1')
+  const storedLang = localStorage.getItem('fogahead-lang') === 'hi' ? 'hi' : 'en'
+  const storedMode = localStorage.getItem('fogahead-mode') === 'compare' ? 'compare' : 'single'
+  return parseAppSearch(window.location.search, placeIds, {
+    mode: visited ? storedMode : 'single',
+    origin: locations[0].id,
+    dest: locations[1].id,
+    time: defaultA,
+    timeB: defaultB,
+    lang: storedLang,
   })
-  const [origin, setOrigin] = useState(locations[0].id)
-  const [destination, setDestination] = useState(locations[1].id)
-  const [initialDepartureA, initialDepartureB] = defaultDepartureLocals()
-  const [departureA, setDepartureA] = useState(initialDepartureA)
-  const [departureB, setDepartureB] = useState(initialDepartureB)
+}
+
+function App() {
+  const initial = readInitialState()
+  const [language, setLanguage] = useState<Language>(initial.lang)
+  const [mode, setMode] = useState<AppMode>(initial.mode)
+  const [origin, setOrigin] = useState(initial.origin)
+  const [destination, setDestination] = useState(initial.dest)
+  const [departureA, setDepartureA] = useState(initial.time)
+  const [departureB, setDepartureB] = useState(initial.timeB)
   const [data, setData] = useState<AnalyzeResponse | null>(null)
+  const [resultMode, setResultMode] = useState<AppMode | null>(null)
   const [state, setState] = useState<LoadState>('empty')
   const [error, setError] = useState('')
   const [selectedDeparture, setSelectedDeparture] = useState(0)
   const [forecastWindow, setForecastWindow] = useState<{ from: string; to: string } | null>(null)
+  const [shareStatus, setShareStatus] = useState<'idle' | 'copied'>('idle')
   const t = copy[language]
   const demoEnabled = new URLSearchParams(window.location.search).get('demo') === '1' || import.meta.env.VITE_ENABLE_DEMO === 'true'
+  const showCompareResults = canShowCompareResults(mode, resultMode)
+  const shownDepartures = data ? visibleDepartures(data.departures, mode, resultMode) : []
+  const showResults = state === 'ready' && data && (mode === 'single' || showCompareResults)
+
+  useEffect(() => {
+    localStorage.setItem('fogahead-lang', language)
+    document.documentElement.lang = language
+    document.title = t.pageTitle
+    const description = document.querySelector('meta[name="description"]')
+    if (description) description.setAttribute('content', t.pageDescription)
+  }, [language, t.pageDescription, t.pageTitle])
+
+  useEffect(() => {
+    const next = serializeAppSearch({
+      demo: demoEnabled,
+      mode,
+      origin,
+      dest: destination,
+      time: departureA,
+      timeB: departureB,
+      lang: language,
+    })
+    if (`${window.location.pathname}${window.location.search}` !== `${window.location.pathname}${next}`) {
+      window.history.replaceState(null, '', `${window.location.pathname}${next}`)
+    }
+  }, [demoEnabled, departureA, departureB, destination, language, mode, origin])
 
   const changeMode = (nextMode: AppMode) => {
     setMode(nextMode)
     localStorage.setItem('fogahead-mode', nextMode)
+    setSelectedDeparture(0)
+  }
+
+  const changeLanguage = () => {
+    setLanguage((current) => (current === 'en' ? 'hi' : 'en'))
   }
 
   const applyPreset = (preset: 'now' | 'in-one-hour' | 'tomorrow-6') => {
@@ -62,13 +109,21 @@ function App() {
     setDepartureA(utcToIstLocal(target.toISOString()))
   }
 
+  const validationMessage = (code: DepartureValidationCode | null) => {
+    if (!code) return ''
+    if (code === 'invalid') return t.invalidDeparture
+    if (code === 'identical') return t.identicalDepartures
+    if (code === 'too_past') return t.departureTooPast
+    return t.departureTooFuture
+  }
+
   const run = async (fixture?: 'mock' | 'partial') => {
     if (!fixture) {
       const validation = mode === 'compare'
         ? departureValidation(departureA, departureB)
-        : istLocalToUtc(departureA) ? null : 'Enter a valid departure date and time.'
+        : istLocalToUtc(departureA) ? null : 'invalid'
       if (validation) {
-        setError(validation)
+        setError(validationMessage(validation))
         setState('error')
         return
       }
@@ -88,6 +143,7 @@ function App() {
         })
       }
       setData(result)
+      setResultMode(mode)
       setForecastWindow({
         from: result.forecast.validFromUtc ? utcToIstLocal(result.forecast.validFromUtc) : '',
         to: result.forecast.validToUtc ? utcToIstLocal(result.forecast.validToUtc) : '',
@@ -97,34 +153,54 @@ function App() {
     } catch (reason) {
       const code = reason instanceof ApiRequestError ? reason.code : 'server'
       const messages = {
-        en: { timeout: t.apiTimeout, network: t.apiNetwork, not_configured: t.apiNotConfigured, server: t.apiServer, invalid_response: t.apiInvalidResponse },
-        hi: { timeout: t.apiTimeout, network: t.apiNetwork, not_configured: t.apiNotConfigured, server: t.apiServer, invalid_response: t.apiInvalidResponse },
+        timeout: t.apiTimeout, network: t.apiNetwork, not_configured: t.apiNotConfigured, server: t.apiServer, invalid_response: t.apiInvalidResponse,
       }
-      setError(messages[language][code])
+      setError(messages[code])
       setState('error')
     }
   }
 
-  const selected = data?.departures[selectedDeparture]
+  const shareResults = async () => {
+    const url = `${window.location.origin}${window.location.pathname}${serializeAppSearch({
+      demo: demoEnabled,
+      mode,
+      origin,
+      dest: destination,
+      time: departureA,
+      timeB: departureB,
+      lang: language,
+    })}`
+    try {
+      const outcome = await shareOrCopy(url, t.pageTitle, t.shareText)
+      if (outcome === 'copied') {
+        setShareStatus('copied')
+        window.setTimeout(() => setShareStatus('idle'), 2000)
+      }
+    } catch {
+      /* user cancelled share */
+    }
+  }
+
+  const selected = shownDepartures[selectedDeparture]
   const km = (metres: number) => `${(metres / 1000).toFixed(metres % 1000 === 0 ? 0 : 1)} ${language === 'hi' ? 'किमी' : 'km'}`
   const validation = mode === 'compare'
     ? departureValidation(departureA, departureB)
-    : istLocalToUtc(departureA) ? null : 'Enter a valid departure date and time.'
+    : istLocalToUtc(departureA) ? null : 'invalid'
   const windowError = forecastWindow && (departureA < forecastWindow.from || departureA > forecastWindow.to ||
     (mode === 'compare' && (departureB < forecastWindow.from || departureB > forecastWindow.to)))
     ? t.outOfRange : ''
-  const formError = windowError || validation || ''
+  const formError = windowError || validationMessage(validation)
 
   return (
     <div className="app-shell">
       <header className="topbar">
         <a className="brand" href="#top" aria-label={t.homeAria}><span className="brand-mark">F</span>FogAhead</a>
-        <button className="language" type="button" aria-label={language === 'en' ? 'हिन्दी में देखें' : 'View in English'} onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}>{language === 'en' ? 'हिन्दी' : 'English'}</button>
+        <button className="language" type="button" aria-label={language === 'en' ? t.viewHindi : t.viewEnglish} onClick={changeLanguage}>{language === 'en' ? 'हिन्दी' : 'English'}</button>
       </header>
 
       <main id="top">
         <section className="hero-panel">
-          <div><p className="eyebrow">FOGAHEAD</p><h1>{t.title}</h1><p className="hero-subtitle">{t.subtitle}</p></div>
+          <div><p className="eyebrow">{t.brandEyebrow}</p><h1>{t.title}</h1><p className="hero-subtitle">{t.subtitle}</p></div>
           <div className="route-card">
             <ModeToggle mode={mode} language={language} onChange={changeMode} labels={{ singleMode: t.singleMode, compareMode: t.compareMode }} />
             <LocationCombobox label={t.from} places={locations} value={origin} onChange={setOrigin} />
@@ -137,7 +213,7 @@ function App() {
               <label>{mode === 'single' ? t.departure : t.departureA}<input type="datetime-local" min={forecastWindow?.from || undefined} max={forecastWindow?.to || undefined} value={departureA} onChange={(e) => setDepartureA(e.target.value)} /><small>{t.istLabel}</small></label>
               {mode === 'compare' && <label>{t.departureB}<input type="datetime-local" min={forecastWindow?.from || undefined} max={forecastWindow?.to || undefined} value={departureB} onChange={(e) => setDepartureB(e.target.value)} /><small>{t.istLabel}</small></label>}
             </div>
-            <TimePresets labels={{ now: t.now, inOneHour: t.inOneHour, tomorrowMorning: t.tomorrowMorning }} onPreset={applyPreset} />
+            <TimePresets labels={{ now: t.now, inOneHour: t.inOneHour, tomorrowMorning: t.tomorrowMorning, presets: t.departurePresets }} onPreset={applyPreset} />
             {formError && <p className="form-error" role="alert">{formError}</p>}
             <button className="primary" type="button" disabled={state === 'loading' || Boolean(formError)} onClick={() => void run()}>{state === 'loading' ? t.loading : t.analyze}</button>
             {demoEnabled && <div className="samples"><span>{t.samples}</span><button type="button" onClick={() => void run('mock')}>{t.mock}</button><button type="button" onClick={() => void run('partial')}>{t.partial}</button></div>}
@@ -147,11 +223,16 @@ function App() {
         {state === 'empty' && <section className="state-panel"><div className="empty-icon" aria-hidden="true">🛣️</div><h2>{t.noData}</h2></section>}
         {state === 'loading' && <section className="state-panel" aria-live="polite"><div className="spinner" /><h2>{t.loading}</h2></section>}
         {state === 'error' && <section className="state-panel error-panel" role="alert"><h2>{t.unable}</h2><p>{error}</p><button type="button" onClick={() => void run()}>{t.retry}</button>{demoEnabled && <button type="button" onClick={() => void run('mock')}>{t.openComplete}</button>}</section>}
+        {mode === 'compare' && resultMode === 'single' && state === 'ready' && (
+          <section className="state-panel" role="status"><h2>{t.reanalyzeToCompare}</h2></section>
+        )}
 
-        {state === 'ready' && data && (
+        {showResults && data && (
           <section className="results">
-            {/* TODO: Add fog timeline and share summary once the API exposes per-hour forecast slots and a share contract; both are deferred for now. */}
-            <div className="data-banner"><span>{t.liveNotice}</span></div>
+            <div className="results-toolbar">
+              <div className="data-banner"><span>{t.liveNotice}</span></div>
+              <button className="share-button" type="button" onClick={() => void shareResults()}>{shareStatus === 'copied' ? t.copied : t.share}</button>
+            </div>
             {(data.route.source === 'predefined' || data.route.source === 'osrm' || data.warnings.some((warning) => warning.code === 'ROUTE_PREDEFINED')) && (
               <div className="route-notice" role="note">{t.fallbackRouteNotice}</div>
             )}
@@ -162,11 +243,16 @@ function App() {
             <div className="map-layout">
               <div className="map-column">
                 <h2 className="map-heading">{t.routeMap}</h2>
-                <div className="departure-tabs" role="tablist" aria-label={t.comparison}>
-                  {(mode === 'single' ? data.departures.slice(0, 1) : data.departures).map((d, i) => <button key={d.departureUtc} role="tab" aria-selected={selectedDeparture === i} className={selectedDeparture === i ? 'active' : ''} type="button" onClick={() => setSelectedDeparture(i)}>{mode === 'single' ? t.departure : i === 0 ? t.departureA : t.departureB}<b>{formatIst(d.departureUtc, language)}</b></button>)}
-                </div>
-                <Suspense fallback={<div className="map-skeleton" role="status" aria-label={language === 'hi' ? 'मानचित्र लोड हो रहा है' : 'Loading map'} />}>
-                  <RouteMap data={data} departureIndex={selectedDeparture} language={language} />
+                {shownDepartures.length > 1 && <div className="departure-tabs" role="tablist" aria-label={t.comparison}>
+                  {shownDepartures.map((d, i) => <button key={d.departureUtc} role="tab" aria-selected={selectedDeparture === i} className={selectedDeparture === i ? 'active' : ''} type="button" onClick={() => setSelectedDeparture(i)}>{i === 0 ? t.departureA : t.departureB}<b>{formatIst(d.departureUtc, language)}</b></button>)}
+                </div>}
+                <Suspense fallback={<div className="map-skeleton" role="status" aria-label={t.loadingMap} />}>
+                  <RouteMap
+                    data={data}
+                    departureIndex={selectedDeparture}
+                    language={language}
+                    badgeLabel={`${mode === 'single' ? t.departure : selectedDeparture === 0 ? t.departureA : t.departureB} · ${formatIst(shownDepartures[selectedDeparture].departureUtc, language)}`}
+                  />
                 </Suspense>
                 <div className="legend" aria-label={t.legend}>
                   <span><i className="band lt200" /><b>{t.veryDenseFog}</b><small>{t.under200Secondary}</small></span>
@@ -192,7 +278,7 @@ function App() {
                       return bands.map((band, i) => {
                         if (band === 'unknown' && rounded[i] === 0) return null
                         const label = ({ lt200: 'veryDenseFog', m200_500: 'denseFog', m500_1000: 'moderateFog', m1000_5000: 'lightHaze', ge5000: 'clear', unknown: 'noForecastData' } as const)[band]
-                        return <div key={band}><span>{t[label]}</span><b>{(rounded[i] / 10).toFixed(1)} km</b></div>
+                        return <div key={band}><span>{t[label]}</span><b>{km(rounded[i] * 100)}</b></div>
                       })
                     })()}
                   </div>
@@ -201,10 +287,10 @@ function App() {
               </aside>
             </div>
 
-            {mode === 'compare' && <section className="comparison">
+            {showCompareResults && <section className="comparison">
               <h2>{t.comparison}</h2>
               <div className="comparison-cards">
-                  {data.departures.map((d, i) => {
+                  {shownDepartures.map((d, i) => {
                     return <article key={d.departureUtc}>
                       <div className="card-heading"><p>{i === 0 ? t.departureA : t.departureB}</p></div>
                       <b className="card-time">{formatIst(d.departureUtc, language)}</b>
@@ -218,6 +304,9 @@ function App() {
           </section>
         )}
       </main>
+      <footer className="powered-footer site-footer">
+        <span>{t.poweredBy}</span>
+      </footer>
     </div>
   )
 }

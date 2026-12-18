@@ -1,0 +1,18 @@
+# Monorepo Amplify settings. Compare this with the current Amplify console build settings.
+version: 1
+applications:
+  - appRoot: apps/web
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - cd ../..
+            - npm ci
+            - npm run build -w @fogahead/contracts
+        build:
+          commands:
+            - npm run build
+      artifacts:
+        baseDirectory: dist
+        files:
+          - '**/*'

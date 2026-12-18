@@ -6,11 +6,13 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import type { AnalyzeResponse, SegmentBand } from '@fogahead/contracts'
 import { copy } from '../i18n'
 import type { Language } from '../i18n'
+import { findWorstFogPoint } from '../lib/worstFog'
 
 interface Props {
   data: AnalyzeResponse
   departureIndex: number
   language: Language
+  badgeLabel: string
 }
 
 const colors: Record<SegmentBand, string> = {
@@ -20,7 +22,7 @@ const colors: Record<SegmentBand, string> = {
 
 maplibregl.setWorkerUrl(workerUrl)
 
-export function RouteMap({ data, departureIndex, language }: Props) {
+export function RouteMap({ data, departureIndex, language, badgeLabel }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const [tileFailed, setTileFailed] = useState(false)
@@ -36,7 +38,7 @@ export function RouteMap({ data, departureIndex, language }: Props) {
     }
     let map: MapLibreMap
     try {
-      map = new maplibregl.Map({ container: container.current, style, center: [77.625, 27.92], zoom: 6, attributionControl: false })
+      map = new maplibregl.Map({ container: container.current, style, center: [77.625, 27.92], zoom: 6, attributionControl: false, cooperativeGestures: true })
       mapRef.current = map
     } catch {
       queueMicrotask(() => setMapFailed(true))
@@ -74,13 +76,18 @@ export function RouteMap({ data, departureIndex, language }: Props) {
         const metres = data.route.segments.find((segment) => segment.id === segmentId)?.startM ?? 0
         const time = assessment?.etaMidpointUtc ? new Date(assessment.etaMidpointUtc).toLocaleTimeString(language === 'hi' ? 'hi-IN' : 'en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }) : ''
         new maplibregl.Popup({ closeButton: true }).setLngLat(event.lngLat)
-          .setHTML(`<strong>${bandText}</strong><br>${(metres / 1000).toFixed(1)} km · ${time} IST`)
+          .setHTML(`<strong>${bandText}</strong><br>${(metres / 1000).toFixed(1)} ${language === 'hi' ? 'किमी' : 'km'} · ${time} ${copy[language].istLabel}`)
           .addTo(map)
       })
       const originMarker = new maplibregl.Marker({ color: '#174ea6' }).setLngLat(data.origin.position).setPopup(new maplibregl.Popup().setText(data.origin.name)).addTo(map)
       originMarker.getElement().setAttribute('aria-label', data.origin.name)
       const destinationMarker = new maplibregl.Marker({ color: '#111827' }).setLngLat(data.destination.position).setPopup(new maplibregl.Popup().setText(data.destination.name)).addTo(map)
       destinationMarker.getElement().setAttribute('aria-label', data.destination.name)
+      const worst = findWorstFogPoint(data, departureIndex)
+      if (worst) {
+        const worstMarker = new maplibregl.Marker({ color: '#b42318' }).setLngLat(worst).setPopup(new maplibregl.Popup().setText(copy[language].worstFog)).addTo(map)
+        worstMarker.getElement().setAttribute('aria-label', copy[language].worstFog)
+      }
       const bounds = new maplibregl.LngLatBounds()
       data.route.geometry.coordinates.forEach((point) => bounds.extend(point))
       map.fitBounds(bounds, { padding: 55, maxZoom: 9 })
@@ -90,6 +97,7 @@ export function RouteMap({ data, departureIndex, language }: Props) {
 
   return (
     <div className="map-wrap">
+      <div className="map-active-badge">{badgeLabel}</div>
       <div ref={container} className={tileFailed || mapFailed ? 'map-hidden' : 'map'} />
       {(tileFailed || mapFailed) && <MapFallback data={data} departureIndex={departureIndex} language={language} />}
       {(tileFailed || mapFailed) && <div className="map-fallback-note">{copy[language].mapFallback}</div>}
@@ -116,6 +124,12 @@ function MapFallback({ data, departureIndex, language }: { data: AnalyzeResponse
       })}
       <circle cx={project(data.origin.position)[0]} cy={project(data.origin.position)[1]} r="8" fill="#174ea6" />
       <circle cx={project(data.destination.position)[0]} cy={project(data.destination.position)[1]} r="8" fill="#111827" />
+      {(() => {
+        const worst = findWorstFogPoint(data, departureIndex)
+        if (!worst) return null
+        const [x, y] = project(worst)
+        return <circle cx={x} cy={y} r="7" fill="#b42318" aria-label={copy[language].worstFog} />
+      })()}
     </svg>
   )
 }

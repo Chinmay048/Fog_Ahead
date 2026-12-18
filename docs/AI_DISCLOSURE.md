@@ -18,3 +18,5 @@
 | Copilot SDK in VS Code | Stage 1 gap fixes and stage 3 combobox/form: plain-language bands, verdict wording, lazy map, i18n map text, locations and forecast-window validation | 2026-12-18 |
 | Copilot SDK in VS Code | Frontend gap fixes: combobox wiring, dynamic departure defaults, safety-copy audit, route notices, API error handling, and restricted sample assets | 2026-12-18 |
 | Copilot SDK in VS Code | Combobox remount/sync fix, forecast verdict wording, typed API errors, IST verification, and config-root asset output fixes | 2026-12-18 |
+| Copilot SDK in VS Code | Monorepo clean-checkout build fixes and Amplify configuration for FogAhead web | 2026-12-18 |
+| Cursor Grok 4.6 | Frontend audit fixes: Single-mode B leakage, share/URL state, map/mobile UX, i18n, amplify.yml and repo hygiene | 2026-12-18 |

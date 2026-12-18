@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "npm run build -w @fogahead/contracts",
+    "pretest": "npm run build -w @fogahead/contracts",
+    "prelint": "npm run build -w @fogahead/contracts",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "vitest run",

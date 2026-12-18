@@ -27,7 +27,7 @@ describe('IST departure handling', () => {
 
   it('rejects invalid and identical departures', () => {
     expect(departureValidation('', '2026-12-18T06:00', new Date('2026-12-17T00:00:00Z'))).toBeTruthy()
-    expect(departureValidation('2026-12-18T06:00', '2026-12-18T06:00', new Date('2026-12-17T00:00:00Z'))).toBe('Departure times must be different.')
+    expect(departureValidation('2026-12-18T06:00', '2026-12-18T06:00', new Date('2026-12-17T00:00:00Z'))).toBe('identical')
   })
 
   it('rejects departures outside the supported horizon', () => {

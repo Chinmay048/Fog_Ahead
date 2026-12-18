@@ -30,16 +30,18 @@ export function defaultDepartureLocals(now = new Date(), hoursApart = 4): [strin
   return [a, b]
 }
 
-export function departureValidation(localA: string, localB: string, now = new Date(), maxHorizonH = 72): string | null {
+export type DepartureValidationCode = 'invalid' | 'identical' | 'too_past' | 'too_future'
+
+export function departureValidation(localA: string, localB: string, now = new Date(), maxHorizonH = 72): DepartureValidationCode | null {
   const utcA = istLocalToUtc(localA)
   const utcB = istLocalToUtc(localB)
-  if (!utcA || !utcB) return 'Enter a valid departure date and time.'
+  if (!utcA || !utcB) return 'invalid'
   const a = Date.parse(utcA)
   const b = Date.parse(utcB)
-  if (a === b) return 'Departure times must be different.'
+  if (a === b) return 'identical'
   const min = now.getTime() - 3600 * 1000
   const max = now.getTime() + maxHorizonH * 3600 * 1000
-  if (a < min || b < min) return 'Departure times cannot be more than one hour in the past.'
-  if (a > max || b > max) return `Departure times must be within ${maxHorizonH} hours from now.`
+  if (a < min || b < min) return 'too_past'
+  if (a > max || b > max) return 'too_future'
   return null
 }
