@@ -44,7 +44,7 @@ All analysis runs in the Lambda function, so there is one copy of the logic and 
 
 ## Data modes
 
-Every result is labelled as one of: **live**, **recorded** (a genuinely captured past forecast) or **synthetic** (an illustration). Recorded and synthetic results are shown only when the user explicitly opens them.
+Every result is labelled as one of: **live**, **recorded** (a genuinely captured past forecast), or **Synthetic illustration** (`synthetic` mode). Recorded and synthetic results are shown only when the user explicitly opens them.
 
 ## Tech stack
 
@@ -81,10 +81,12 @@ npm run build
 
 | Variable | Description | Default / Example |
 |---|---|---|
-| `AWS_REGION` | AWS region for Amazon Location Routes v2 | `ap-south-1` |
-| `MAX_HORIZON_H` | Maximum forecast horizon in hours | `72` |
-| `WEATHER_MODEL` | Optional Open-Meteo model override | unset |
-| `ROUTING_OSRM_URL` | Optional OSRM fallback base URL | unset |
+| `TARGET_AWS_REGION` | AWS region for Amazon Location Routes v2 (Lambda) | `ap-south-1` |
+| `MAX_HORIZON_H` | Maximum forecast horizon in hours (Lambda) | `72` |
+| `WEATHER_MODEL` | Optional Open-Meteo model override (Lambda) | unset |
+| `ROUTING_OSRM_URL` | Optional OSRM fallback base URL (Lambda) | unset |
+| `VITE_API_BASE_URL` | Public API base URL for `apps/web` (no secrets) | unset (use sample mode) |
+| `VITE_MAP_STYLE_URL` | Optional MapLibre style JSON URL for `apps/web` | OpenStreetMap raster tiles |
 
 ## Running locally
 
@@ -130,16 +132,20 @@ Example response summary (`fixtures/analyze.mock.json`, `dataMode: "synthetic"`)
 }
 ```
 
-## Deploy (AWS SAM)
+## Deploy (AWS SAM & Amplify)
 
 ```powershell
-cd infra
+npm run build
+npm run bundle -w @fogahead/api
+Set-Location infra
 sam validate --lint
 sam build
-sam deploy --guided
+sam deploy --no-confirm-changeset --no-fail-on-empty-changeset
 $env:API_URL = "<ApiUrl>"
-..\apps\api\scripts\smoke.ps1
+pwsh -File ..\apps\api\scripts\smoke.ps1
 ```
+
+Frontend is hosted on AWS Amplify Hosting at `https://fog-ahead.amplify.app`.
 
 ## Roadmap
 
@@ -147,9 +153,10 @@ $env:API_URL = "<ApiUrl>"
 - [x] Deterministic exposure engine with tests
 - [x] Routing and weather adapters with fallbacks
 - [x] Analyze handler and typed errors
-- [ ] Deployment on AWS (SAM) and deployed smoke test
-- [ ] Web app and demo video
+- [x] Deployment on AWS (SAM) and deployed smoke test
+- [x] Web app deployed on AWS Amplify (`https://fog-ahead.amplify.app`)
+- [ ] Demo video
 
 ## Credits and AI disclosure
 
-Weather data: Open-Meteo.com. Routing: Amazon Location Service. AI-assisted development tools used during the event are listed in `docs/AI_DISCLOSURE.md` (added during the event). Full credits will be in `CREDITS.md`.
+Weather data: Open-Meteo.com. Routing: Amazon Location Service. Basemap: OpenStreetMap contributors. See [docs/CREDITS.md](docs/CREDITS.md), [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md), and [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).

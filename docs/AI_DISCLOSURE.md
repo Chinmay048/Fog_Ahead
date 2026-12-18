@@ -15,3 +15,4 @@
 | Claude | Planning, prompt writing, and review of this project | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Add amplify.yml for AWS Amplify Hosting monorepo build and verify web build | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Set Amplify production VITE_API_BASE_URL, redeploy SAM CORS, run live verification and security checks | 2026-12-18 |
+| Antigravity (Gemini 4 Hydrogen) | Fix web lint/title/synthetic labels/DISTANCE_DISCREPANCY copy, add PowerShell 7 guard to smoke.ps1, write CREDITS/CONTRIBUTIONS/handoff docs, update README/STATUS, run full verification | 2026-12-18 |

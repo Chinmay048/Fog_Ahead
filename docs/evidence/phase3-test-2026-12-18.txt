@@ -1,0 +1,103 @@
+FogAhead Phase 3 Verification & Audit Evidence (2026-12-18)
+===============================================================
+
+1. Repo-Clock Audit & Git Contributors
+--------------------------------------
+First 5 commits (git log --reverse --format="%h %aI %an %s"):
+  1d4f4ad 2026-12-17T11:10:29+05:30 Chinmay Soni docs: problem statement, solution and architecture overview
+  450edc6 2026-12-17T11:10:29+05:30 Chinmay Soni chore: agent working rules
+  3eaaea0 2026-12-17T11:22:03+05:30 Chinmay Soni chore: scaffold workspaces, contracts and fixtures
+  43f2687 2026-12-17T11:23:47+05:30 Chinmay Soni feat(engine): deterministic exposure engine
+  74b7f5f 2026-12-17T11:24:39+05:30 Chinmay Soni test(engine): edge-case and property tests
+Repo-clock check (strictly after 2026-12-17T08:00+05:30 / 02:30Z): PASS
+
+git shortlog -sne HEAD:
+    35  Chinmay Soni <chinmaysoni227@gmail.com>
+     1  NJ-012 <jniyati06@gmail.com>
+     1  Preet Badera <preetbadera@gmail.com>
+     1  preetbadera <preetbadera@gmail.com>
+
+2. Forbidden-Claims & Fixture Reference Scan
+--------------------------------------------
+Scan across README.md, apps/web/src/, docs/:
+  README.md:40:- It does not predict accidents or say a route is safe. (negation context; compliant)
+  All other matches: 0
+
+References to fixtures/analyze.recorded.json or fixtures/raw/predefined-route.json in apps/web/src/: 0
+
+3. Phase C Local Verification Suite
+-----------------------------------
+- npm run typecheck: PASS (exit 0)
+- npm run lint -w apps/web: PASS (0 errors, 0 warnings)
+- npm test: PASS (8 test files passed, 70 tests passed)
+  * apps/web/src/lib/comparison.test.ts: 2 passed
+  * apps/web/src/lib/format.test.ts: 3 passed
+  * packages/engine/test/engine.test.ts: 11 passed
+  * packages/engine/test/edge.test.ts: 19 passed
+  * apps/api/test/validate.test.ts: 15 passed
+  * apps/api/test/weather.test.ts: 10 passed
+  * apps/api/test/routing.test.ts: 5 passed
+  * apps/api/test/handler.test.ts: 5 passed
+- npm run build: PASS (exit 0)
+- npm run build -w apps/web: PASS (dist/index.html, dist/analyze.mock.json, dist/analyze.partial.json verified)
+
+4. Live API Smoke Suite (pwsh -File .\apps\api\scripts\smoke.ps1)
+-----------------------------------------------------------------
+Check                       Result Status LatencyMs Detail
+-----                       ------ ------ --------- ------
+1. GET /v1/health           PASS      200    682.60 status=ok
+2. POST /v1/analyze (live)  PASS      200   1709.00 mode=live segs=22 distM=212726 bandsOk=True timingOk=True
+3. Departure beyond horizon PASS      400     76.50 code=DEPARTURE_OUT_OF_RANGE
+4. Malformed JSON           PASS      400    706.50 code=INVALID_REQUEST
+5. Unknown place            PASS      400     93.90 code=UNKNOWN_PLACE
+6. Same departure twice     PASS      400     85.40 code=INVALID_REQUEST
+7. Unknown path             PASS      404     90.60 code=INVALID_REQUEST
+8. Wrong method             PASS      405    102.20 code=INVALID_REQUEST
+9a. CORS allowed origin     PASS      204     84.80 acao=http://localhost:5173
+9b. CORS disallowed origin  PASS      204     71.00 acao=
+
+Result: 10/10 PASS (exit 0)
+
+5. Extended Live API Edge-Case Matrix (>=450 ms pacing)
+-------------------------------------------------------
+Case                       Status CodeOrInfo                     LatencyMs ACAO
+----                       ------ ----------                     --------- ----
+1. GET /v1/health             200 ok                                348.10 
+2. Reversed route (live)      200 segs=21,distM=209042,mode=live   1279.60 
+3. dataMode=synthetic         404 SAMPLE_NOT_AVAILABLE               88.50 
+4. dataMode=recorded          404 SAMPLE_NOT_AVAILABLE               89.90 
+5. Empty body {}              400 INVALID_REQUEST                    87.70 
+6. Past departure             400 DEPARTURE_OUT_OF_RANGE             85.30 
+7. Malformed JSON             400 INVALID_REQUEST                    85.00 
+8. Disallowed Origin          400 INVALID_REQUEST                    88.50 
+9. DELETE /v1/analyze         405 INVALID_REQUEST                    91.60 
+10. GET /v1/does-not-exist    404 INVALID_REQUEST                    86.90 
+11. Amplify Origin            404 SAMPLE_NOT_AVAILABLE               87.80 https://fog-ahead.amplify.app
+
+Notes:
+- Case 3 (dataMode=synthetic) returned 404 SAMPLE_NOT_AVAILABLE (expected 200 if fixture were bundled in Lambda; frontend loads synthetic fixtures directly from /analyze.mock.json and /analyze.partial.json).
+- Case 4 (dataMode=recorded) returned graceful typed JSON 404 SAMPLE_NOT_AVAILABLE (not 500/crash).
+
+6. Live Frontend & Playwright Check
+-----------------------------------
+- https://fog-ahead.amplify.app/ -> 200
+- https://fog-ahead.amplify.app/analyze.mock.json -> 200
+- https://fog-ahead.amplify.app/analyze.partial.json -> 200
+- VITE_API_BASE_URL (t87nx3b2o8.execute-api.ap-south-1.amazonaws.com) in served JS bundle (/assets/index-DV9tXlYz.js): false
+- Playwright: PLAYWRIGHT_UNAVAILABLE
+- UI "About this forecast" limitations check: 4 limitations strings are rendered inline under "Data source & freshness" (App.tsx:216), NOT behind an "About this forecast" control (control: MISSING; 4 limitations inline: PASS).
+
+7. Exact Stale Lines in Docs (Not Edited Per Rules)
+---------------------------------------------------
+- docs/PROVIDERS.md:
+  * Lines 5, 9, 16, 19, 30, 33: Routing (Amazon Location Routes v2) marked "PENDING (needs AWS credentials)" despite live stack fogahead-api using Routes v2.
+  * Line 15, 34: Open-Meteo usage terms marked PENDING.
+  * Note on routing timeout: apps/api/src/routing/routesV2.ts:26 and osrm.ts:30 use 10_000 ms (10 s), whereas playbook/design notes reference 8 s.
+  * Note on raw captures: fixtures/raw/ contains routes-v2.json (not routes-v2-delhi-agra.json) and lacks predefined-route.json; fixtures/ lacks analyze.recorded.json.
+- docs/DECISIONS.md:
+  * Line 3 ("Contracts frozen at SCHEMA_VERSION = \"1.0\"") vs Line 6 ("tagged contract-v1.1" with DISTANCE_DISCREPANCY).
+- docs/DATA_QUALITY.md:
+  * Lines 15-19: "Pending: Route-distance delta, Stale counts, Match offsets".
+  * Line 95: "Member 3 verification" (30/30 engine tests) predates full 70-test workspace suite.
+- amplify.yml vs Amplify Gen 3 Console settings:
+  * Root amplify.yml exists, while Amplify Gen 3 app config uses RootDirectory=apps/web and custom InstallCommand/BuildCommand.
