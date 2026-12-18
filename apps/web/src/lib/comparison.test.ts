@@ -10,16 +10,19 @@ const fixture = (name: 'mock' | 'partial') => JSON.parse(
 describe('fixture comparison coverage', () => {
   it('allows the complete forecast comparison', () => {
     const response = fixture('mock')
-    expect(response.departures[0].totals.coverage).toBe(1)
-    expect(response.departures[1].totals.coverage).toBe(1)
+    expect(response.comparison.verdict).toBe('B_lower_forecast_exposure')
     expect(shouldSuppressComparison(response)).toBe(false)
   })
 
-  it('suppresses the partial forecast comparison', () => {
-    const response = fixture('partial')
-    expect(response.departures[0].totals.coverage).toBe(0.6)
-    expect(response.departures[1].totals.coverage).toBe(1)
-    expect(response.comparison.verdict).toBe('suppressed_insufficient_coverage')
-    expect(shouldSuppressComparison(response)).toBe(true)
+  it('suppresses only when comparison.verdict is suppressed_insufficient_coverage', () => {
+    const partial = fixture('partial')
+    expect(partial.comparison.verdict).toBe('suppressed_insufficient_coverage')
+    expect(shouldSuppressComparison(partial)).toBe(true)
+
+    const lowCoverageNotSuppressed: AnalyzeResponse = {
+      ...partial,
+      comparison: { ...partial.comparison, verdict: 'no_material_difference' },
+    }
+    expect(shouldSuppressComparison(lowCoverageNotSuppressed)).toBe(false)
   })
 })

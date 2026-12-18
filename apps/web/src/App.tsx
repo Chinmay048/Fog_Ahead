@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { AnalyzeResponse, Place } from '@fogahead/contracts'
 import { analyze, loadFixture } from './services/analyzeApi'
 import { RouteMap } from './components/RouteMap'
-import { formatIst } from './lib/format'
+import { defaultIstDepartures, formatIst, istInputToUtcIso, utcIsoToIstInput } from './lib/format'
 import { shouldSuppressComparison } from './lib/comparison'
 import './App.css'
 
@@ -11,7 +11,7 @@ type LoadState = 'empty' | 'loading' | 'ready' | 'error'
 
 const copy = {
   en: {
-    homeAria: 'FogAhead home', title: 'Plan a safer departure',
+    homeAria: 'FogAhead home', title: 'Compare departure times',
     subtitle: 'See forecast visibility along your route before you leave.',
     from: 'From', to: 'To', departureA: 'Departure A', departureB: 'Departure B',
     analyze: 'Check conditions', samples: 'Try a sample scenario',
@@ -21,17 +21,17 @@ const copy = {
     forecast: 'Forecast visibility', synthetic: 'Synthetic data', liveNotice: 'Not live data',
     lower: 'Lower forecast exposure', coverage: 'Forecast coverage', unknown: 'Unknown',
     arrival: 'Approx. arrival', comparison: 'Departure comparison',
-    suppress: 'Comparison not shown', suppressHelp: 'There is not enough known forecast coverage to compare safely.',
+    suppress: 'Comparison not shown', suppressHelp: 'There is not enough known forecast coverage to compare departures.',
     forecastNotice: 'These are forecast visibility values, not actual road observations.',
     etaNotice: 'Arrival times are approximated.', unable: 'Unable to show analysis',
     openComplete: 'Open complete sample', dataSource: 'Data source & freshness',
-    provider: 'Provider', fetched: 'Fetched', window: 'Coverage window', notSupplied: 'Not supplied',
+    provider: 'Provider', routeSource: 'Route source', routeBadge: 'Fallback / approx. ETA', warnings: 'Warnings', fetched: 'Fetched', window: 'Coverage window', notSupplied: 'Not supplied',
     below: 'below 1 km visibility', routeMap: 'Route visibility map', legend: 'Map legend',
     under200: 'Under 200 m', m200: '200–500 m', m500: '500–1,000 m', m1000: '1–5 km', over5000: '5 km or more',
     recommended: 'Lower forecast exposure', unknownsAreNotGood: 'Unknown areas are not known to be safe.',
   },
   hi: {
-    homeAria: 'FogAhead मुखपृष्ठ', title: 'अधिक सुरक्षित प्रस्थान चुनें',
+    homeAria: 'FogAhead मुखपृष्ठ', title: 'प्रस्थान समय की तुलना करें',
     subtitle: 'रवाना होने से पहले रास्ते की अनुमानित दृश्यता देखें।',
     from: 'कहाँ से', to: 'कहाँ तक', departureA: 'प्रस्थान A', departureB: 'प्रस्थान B',
     analyze: 'स्थिति देखें', samples: 'नमूना परिदृश्य',
@@ -41,15 +41,42 @@ const copy = {
     forecast: 'पूर्वानुमान दृश्यता', synthetic: 'कृत्रिम डेटा', liveNotice: 'लाइव डेटा नहीं',
     lower: 'कम पूर्वानुमान जोखिम', coverage: 'पूर्वानुमान उपलब्धता', unknown: 'अज्ञात',
     arrival: 'अनुमानित आगमन', comparison: 'प्रस्थान तुलना',
-    suppress: 'तुलना नहीं दिखाई गई', suppressHelp: 'सुरक्षित तुलना के लिए पर्याप्त पूर्वानुमान उपलब्ध नहीं है।',
+    suppress: 'तुलना नहीं दिखाई गई', suppressHelp: 'तुलना के लिए पर्याप्त पूर्वानुमान उपलब्ध नहीं है।',
     forecastNotice: 'ये पूर्वानुमान दृश्यता हैं, सड़क पर वास्तविक स्थिति नहीं।',
     etaNotice: 'आगमन समय अनुमानित है।', unable: 'विश्लेषण नहीं दिखाया जा सका',
     openComplete: 'पूर्ण नमूना खोलें', dataSource: 'डेटा स्रोत और ताज़गी',
-    provider: 'प्रदाता', fetched: 'प्राप्त समय', window: 'उपलब्धता अवधि', notSupplied: 'उपलब्ध नहीं',
+    provider: 'प्रदाता', routeSource: 'मार्ग स्रोत', routeBadge: 'फ़ॉलबैक / अनुमानित ETA', warnings: 'चेतावनियाँ', fetched: 'प्राप्त समय', window: 'उपलब्धता अवधि', notSupplied: 'उपलब्ध नहीं',
     below: '1 किलोमीटर से कम दृश्यता', routeMap: 'मार्ग दृश्यता मानचित्र', legend: 'मानचित्र संकेत',
     under200: '200 मीटर से कम', m200: '200–500 मीटर', m500: '500–1,000 मीटर', m1000: '1–5 किमी', over5000: '5 किमी या अधिक',
     recommended: 'कम पूर्वानुमान जोखिम', unknownsAreNotGood: 'अज्ञात क्षेत्र सुरक्षित होने के रूप में नहीं माने जाते।',
   },
+}
+
+const warningCopy: Record<Language, Record<string, string>> = {
+  en: {
+    PARTIAL_COVERAGE: 'Some route segments do not have usable forecast visibility.',
+    ETA_APPROXIMATED: 'Arrival times along the route are approximated from total duration.',
+    FORECAST_STALE: 'Forecast data may be stale relative to the current time.',
+    ROUTE_PREDEFINED: 'Using a predefined fallback route instead of live routing.',
+    SAMPLE_DATA: 'Showing sample fixture data, not a live forecast.',
+    GRID_COARSER_THAN_SAMPLING: 'The weather model grid is coarser than the route sampling interval.',
+    MODEL_RUN_TIME_UNAVAILABLE: 'The weather provider did not supply a model run timestamp.',
+    COMPARISON_SUPPRESSED: 'Departure comparison is suppressed due to insufficient forecast coverage.',
+  },
+  hi: {
+    PARTIAL_COVERAGE: 'मार्ग के कुछ हिस्सों के लिए उपयोगी पूर्वानुमान उपलब्ध नहीं है।',
+    ETA_APPROXIMATED: 'मार्ग के लिए आगमन समय कुल अवधि के आधार पर अनुमानित हैं।',
+    FORECAST_STALE: 'वर्तमान समय की तुलना में पूर्वानुमान डेटा पुराना हो सकता है।',
+    ROUTE_PREDEFINED: 'लाइव रूटिंग के बजाय पूर्व-निर्धारित मार्ग का उपयोग किया जा रहा है।',
+    SAMPLE_DATA: 'यह नमूना डेटा है, लाइव पूर्वानुमान नहीं।',
+    GRID_COARSER_THAN_SAMPLING: 'मौसम मॉडल ग्रिड मार्ग नमूना अंतराल से बड़ा है।',
+    MODEL_RUN_TIME_UNAVAILABLE: 'मौसम प्रदाता ने मॉडल रन समय उपलब्ध नहीं कराया।',
+    COMPARISON_SUPPRESSED: 'अपर्याप्त पूर्वानुमान उपलब्धता के कारण तुलना रोकी गई है।',
+  },
+}
+
+function warningText(code: string, fallbackMessage: string, language: Language): string {
+  return warningCopy[language][code] ?? fallbackMessage
 }
 
 const places: Place[] = [
@@ -61,8 +88,9 @@ function App() {
   const [language, setLanguage] = useState<Language>('en')
   const [origin, setOrigin] = useState(places[0].id)
   const [destination, setDestination] = useState(places[1].id)
-  const [departureA, setDepartureA] = useState('2026-12-18T00:30:00Z')
-  const [departureB, setDepartureB] = useState('2026-12-18T04:30:00Z')
+  const [[defaultDepA, defaultDepB]] = useState(() => defaultIstDepartures())
+  const [departureA, setDepartureA] = useState(defaultDepA)
+  const [departureB, setDepartureB] = useState(defaultDepB)
   const [data, setData] = useState<AnalyzeResponse | null>(null)
   const [state, setState] = useState<LoadState>('empty')
   const [error, setError] = useState('')
@@ -107,8 +135,8 @@ function App() {
             <label>{t.from}<select value={origin} onChange={(e) => setOrigin(e.target.value)}>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
             <label>{t.to}<select value={destination} onChange={(e) => setDestination(e.target.value)}>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
             <div className="time-grid">
-              <label>{t.departureA}<input type="datetime-local" value="2026-12-18T06:00" onChange={(e) => setDepartureA(new Date(e.target.value + ':00+05:30').toISOString())} /></label>
-              <label>{t.departureB}<input type="datetime-local" value="2026-12-18T10:00" onChange={(e) => setDepartureB(new Date(e.target.value + ':00+05:30').toISOString())} /></label>
+              <label>{t.departureA}<input type="datetime-local" value={utcIsoToIstInput(departureA)} onChange={(e) => { const utc = istInputToUtcIso(e.target.value); if (utc) setDepartureA(utc) }} /></label>
+              <label>{t.departureB}<input type="datetime-local" value={utcIsoToIstInput(departureB)} onChange={(e) => { const utc = istInputToUtcIso(e.target.value); if (utc) setDepartureB(utc) }} /></label>
             </div>
             <button className="primary" type="button" onClick={() => void run()}>{t.analyze}</button>
             <div className="samples"><span>{t.samples}</span><button type="button" onClick={() => void run('mock')}>{t.mock}</button><button type="button" onClick={() => void run('partial')}>{t.partial}</button></div>
@@ -121,7 +149,7 @@ function App() {
 
         {state === 'ready' && data && (
           <section className="results">
-            <div className="data-banner"><strong>{data.dataMode === 'synthetic' ? t.synthetic : data.dataMode}</strong><span>{t.liveNotice} · {t.forecastNotice}</span></div>
+            <div className="data-banner"><strong>{data.dataMode === 'synthetic' ? t.synthetic : data.dataMode}</strong><span>{data.dataMode !== 'live' ? `${t.liveNotice} · ` : ''}{t.forecastNotice}</span></div>
             <div className="map-layout">
               <div className="map-column">
                 <h2 className="map-heading">{t.routeMap}</h2>
@@ -163,7 +191,30 @@ function App() {
               {!suppressed && data.comparison.reasons[0] && <p className="comparison-summary">{language === 'hi' ? 'पूरा पूर्वानुमान उपलब्ध होने पर प्रस्थान का जोखिम इसकी उपलब्धता के आधार पर बताया गया है।' : data.comparison.reasons[0]}</p>}
             </section>
 
-            <section className="provenance"><h2>{t.dataSource}</h2><dl><div><dt>{t.provider}</dt><dd>{data.forecast.provider}</dd></div><div><dt>{t.fetched}</dt><dd>{formatIst(data.forecast.fetchedAtUtc, language)}</dd></div><div><dt>{t.window}</dt><dd>{data.forecast.validFromUtc ? formatIst(data.forecast.validFromUtc, language) : t.notSupplied} – {data.forecast.validToUtc ? formatIst(data.forecast.validToUtc, language) : t.notSupplied}</dd></div></dl><ul>{limitations.map((item) => <li key={item}>{item}</li>)}</ul></section>
+            <section className="provenance">
+              <h2>{t.dataSource}</h2>
+              <dl>
+                <div><dt>{t.provider}</dt><dd>{data.forecast.provider}</dd></div>
+                <div>
+                  <dt>{t.routeSource}</dt>
+                  <dd>
+                    {data.route.source}
+                    {(data.route.source !== 'amazon-location-routes-v2' || data.warnings.some((w) => w.code === 'ETA_APPROXIMATED' || w.code === 'ROUTE_PREDEFINED')) && (
+                      <span className="route-badge"> · {t.routeBadge}</span>
+                    )}
+                  </dd>
+                </div>
+                <div><dt>{t.fetched}</dt><dd>{formatIst(data.forecast.fetchedAtUtc, language)}</dd></div>
+                <div><dt>{t.window}</dt><dd>{data.forecast.validFromUtc ? formatIst(data.forecast.validFromUtc, language) : t.notSupplied} – {data.forecast.validToUtc ? formatIst(data.forecast.validToUtc, language) : t.notSupplied}</dd></div>
+              </dl>
+              {data.warnings.length > 0 && (
+                <div className="warnings-box">
+                  <h3>{t.warnings}</h3>
+                  <ul>{data.warnings.map((w) => <li key={w.code}>{warningText(w.code, w.message, language)}</li>)}</ul>
+                </div>
+              )}
+              <ul>{limitations.map((item) => <li key={item}>{item}</li>)}</ul>
+            </section>
           </section>
         )}
       </main>
