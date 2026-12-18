@@ -19,9 +19,9 @@ export async function analyze(request: AnalyzeRequest): Promise<AnalyzeResponse>
     })
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Request timed out after 30 seconds. Please try again.')
+      throw new Error('Request timed out after 30 seconds. Please try again.', { cause: err })
     }
-    throw new Error('Could not reach the analysis service. Check your network connection and try again.')
+    throw new Error('Could not reach the analysis service. Check your network connection and try again.', { cause: err })
   } finally {
     clearTimeout(timer)
   }
@@ -56,11 +56,11 @@ export async function loadFixture(name: 'mock' | 'partial'): Promise<AnalyzeResp
   const response = await fetch(`/analyze.${name}.json`)
   if (!response.ok) throw new Error('The sample scenario could not be loaded.')
   const rawText = await response.text()
-  let payload: unknown = null
+  let payload: unknown
   try {
     payload = JSON.parse(rawText)
-  } catch {
-    throw new Error('The sample scenario is not valid JSON.')
+  } catch (err) {
+    throw new Error('The sample scenario is not valid JSON.', { cause: err })
   }
   if (!isRecord(payload) || payload.schemaVersion !== '1.0' || !Array.isArray(payload.departures)) {
     throw new Error('The sample scenario is incomplete.')
