@@ -84,12 +84,42 @@ Resources:
             ApiId: !Ref FogAheadHttpApi
             Path: /v1/health
             Method: GET
-        DefaultRoute:
+        ProxyGet:
           Type: HttpApi
           Properties:
             ApiId: !Ref FogAheadHttpApi
-            Path: $default
-            Method: ANY
+            Path: /{proxy+}
+            Method: GET
+        ProxyPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogAheadHttpApi
+            Path: /{proxy+}
+            Method: POST
+        ProxyPut:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogAheadHttpApi
+            Path: /{proxy+}
+            Method: PUT
+        ProxyDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogAheadHttpApi
+            Path: /{proxy+}
+            Method: DELETE
+        ProxyPatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogAheadHttpApi
+            Path: /{proxy+}
+            Method: PATCH
+        ProxyHead:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogAheadHttpApi
+            Path: /{proxy+}
+            Method: HEAD
 
 Outputs:
   ApiUrl:
