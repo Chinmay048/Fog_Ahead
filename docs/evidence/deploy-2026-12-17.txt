@@ -1,24 +1,24 @@
 ApiUrl: https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com
 Region: ap-south-1
 Stack: fogahead-api
-VerifiedAtUTC: 2026-12-18T08:47:34Z
+VerifiedAtUTC: 2026-12-18T11:35:03Z
 
 Smoke Result: 10 / 10 PASS (exit code 0)
 
 Check                       Result Status LatencyMs Detail
 -----                       ------ ------ --------- ------
-1. GET /v1/health           PASS      200    545.10 status=ok
-2. POST /v1/analyze (live)  PASS      200   1760.20 mode=live segs=22 distM=212726 bandsOk=True timingOk=True
-3. Departure beyond horizon PASS      400     87.90 code=DEPARTURE_OUT_OF_RANGE
-4. Malformed JSON           PASS      400     92.00 code=INVALID_REQUEST
-5. Unknown place            PASS      400    108.60 code=UNKNOWN_PLACE
-6. Same departure twice     PASS      400    104.10 code=INVALID_REQUEST
-7. Unknown path             PASS      404     83.20 code=INVALID_REQUEST
-8. Wrong method             PASS      405     83.80 code=INVALID_REQUEST
-9a. CORS allowed origin     PASS      405     93.50 acao=http://localhost:5173
-9b. CORS disallowed origin  PASS      405     95.10 acao=
+1. GET /v1/health           PASS      200    805.90 status=ok
+2. POST /v1/analyze (live)  PASS      200   1689.20 mode=live segs=22 distM=212726 bandsOk=True timingOk=True
+3. Departure beyond horizon PASS      400    116.90 code=DEPARTURE_OUT_OF_RANGE
+4. Malformed JSON           PASS      400     83.80 code=INVALID_REQUEST
+5. Unknown place            PASS      400     94.20 code=UNKNOWN_PLACE
+6. Same departure twice     PASS      400     83.50 code=INVALID_REQUEST
+7. Unknown path             PASS      404     80.50 code=INVALID_REQUEST
+8. Wrong method             PASS      405    311.90 code=INVALID_REQUEST
+9a. CORS allowed origin     PASS      204     74.20 acao=http://localhost:5173
+9b. CORS disallowed origin  PASS      204     79.00 acao=
 
-CloudWatch log line (POST /v1/analyze):
-{"requestId":"Ikrt3jWkBcwEMgg=","dataMode":"live","routeSource":"amazon-location-routes-v2","status":200,"durationMs":1508,"errorCode":null}
-
-Note: OPTIONS /v1/analyze returned HTTP 405 from $default while attaching Access-Control-Allow-Origin; verify browser preflight against localhost:5173 / Amplify.
+CORS preflight (curl.exe OPTIONS /v1/analyze):
+- Origin http://localhost:5173 -> HTTP 204 No Content, access-control-allow-origin: http://localhost:5173, access-control-allow-methods: GET,OPTIONS,POST, access-control-allow-headers: content-type
+- Origin https://evil.example -> HTTP 204 No Content, no access-control-allow-origin header
+- GET /nope -> HTTP 404 typed INVALID_REQUEST; PUT /v1/analyze -> HTTP 405 typed INVALID_REQUEST; GET /v1/health -> HTTP 200

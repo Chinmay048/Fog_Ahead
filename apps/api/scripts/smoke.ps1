@@ -214,7 +214,7 @@ $r9a = Invoke-ApiRequest -Method "OPTIONS" -Uri "$base/v1/analyze" -Headers @{
   "Access-Control-Request-Method" = "POST"
 }
 $acoAllowed = $r9a.Headers["access-control-allow-origin"]
-$p9a = -not [string]::IsNullOrWhiteSpace($acoAllowed)
+$p9a = ($r9a.StatusCode -in 200, 204) -and ($acoAllowed -eq "http://localhost:5173")
 Add-CheckResult -Name "9a. CORS allowed origin" -Passed $p9a -StatusCode $r9a.StatusCode -LatencyMs $r9a.LatencyMs -Detail "acao=$acoAllowed"
 
 # 9b. OPTIONS preflight disallowed origin
