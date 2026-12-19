@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import type { AnalyzeResponse } from '@fogahead/contracts'
 import { copy, type Language } from './i18n'
 import { ModeToggle, type AppMode } from './components/ModeToggle'
-import { TimePresets } from './components/TimePresets'
+import { TimePresets, type TimePresetKey } from './components/TimePresets'
 import { LocationCombobox } from './components/LocationCombobox'
 import { locations, popularCorridors } from './config/locations'
 import { analyze, ApiRequestError, loadFixture } from './services/analyzeApi'
@@ -95,18 +95,13 @@ function App() {
     setSelectedDeparture(0)
   }
 
-  const changeLanguage = () => {
-    setLanguage((current) => (current === 'en' ? 'hi' : 'en'))
-  }
-
-  const applyPreset = (preset: 'now' | 'in-one-hour' | 'tomorrow-6') => {
+  const applyPreset = (preset: TimePresetKey) => {
     const now = new Date()
     let target = now
-    if (preset === 'in-one-hour') target = new Date(now.getTime() + 60 * 60 * 1000)
-    if (preset === 'tomorrow-6') {
+    if (preset === 'tomorrow-630' || preset === 'tomorrow-1000') {
       const istTomorrow = new Date(now.getTime() + IST_OFFSET_MS)
-      istTomorrow.setUTCHours(6, 0, 0, 0)
       istTomorrow.setUTCDate(istTomorrow.getUTCDate() + 1)
+      istTomorrow.setUTCHours(preset === 'tomorrow-630' ? 6 : 10, preset === 'tomorrow-630' ? 30 : 0, 0, 0)
       target = new Date(istTomorrow.getTime() - IST_OFFSET_MS)
     }
     setDepartureA(utcToIstLocal(target.toISOString()))
@@ -206,6 +201,8 @@ function App() {
   const runRecorded = async () => {
     const aUtc = istLocalToUtc(departureA) ?? new Date().toISOString()
     const bUtc = new Date(Date.parse(aUtc) + 3.5 * 3_600_000).toISOString()
+    setOrigin('delhi-kashmere-gate')
+    setDestination('agra-fort')
     setMode('compare')
     localStorage.setItem('fogahead-mode', 'compare')
     setState('loading')
@@ -266,35 +263,85 @@ function App() {
     ? t.outOfRange : ''
   const formError = windowError || validationMessage(validation)
 
+  const topBar = (
+    <div className="hero-top-row">
+      <a className="brand" href="#top" aria-label={t.homeAria}>
+        <svg className="brand-svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="5" stroke="currentColor" strokeWidth="1.5" />
+          <line x1="6" y1="9" x2="18" y2="9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="6" y1="13" x2="14" y2="13" stroke="#0D9488" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="6" y1="17" x2="11" y2="17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="1.5 2.5" />
+        </svg>
+        <span>FogAhead</span>
+      </a>
+      <div className="lang-pill" role="group" aria-label={language === 'en' ? t.viewHindi : t.viewEnglish}>
+        <button
+          type="button"
+          className={language === 'en' ? 'active' : ''}
+          aria-pressed={language === 'en'}
+          onClick={() => setLanguage('en')}
+        >
+          EN
+        </button>
+        <button
+          type="button"
+          className={language === 'hi' ? 'active' : ''}
+          aria-pressed={language === 'hi'}
+          onClick={() => setLanguage('hi')}
+        >
+          हिन्दी
+        </button>
+      </div>
+    </div>
+  )
+
   return (
     <div className="app-shell">
-      <HeroDitherBanner>
-        <div className="hero-top-row">
-          <a className="brand" href="#top" aria-label={t.homeAria}><span className="brand-mark">F</span>FogAhead</a>
-          <button className="language" type="button" aria-label={language === 'en' ? t.viewHindi : t.viewEnglish} onClick={changeLanguage}>{language === 'en' ? 'हिन्दी' : 'English'}</button>
-        </div>
-        <div className="hero-copy">
-          <p className="eyebrow">{t.brandEyebrow}</p>
-          <h1>{t.title}</h1>
-          <p className="hero-subtitle">{t.subtitle}</p>
-        </div>
-      </HeroDitherBanner>
+      <HeroDitherBanner
+        eyebrow={t.brandEyebrow}
+        headline={t.title}
+        subtitle={t.subtitle}
+        topBar={topBar}
+      />
 
       <main id="top" className="main-flow">
         <section className="controls-panel" aria-label={t.title}>
-          <div className="route-card">
-            <div className="controls-row-top">
-              <ModeToggle mode={mode} language={language} onChange={changeMode} labels={{ singleMode: t.singleMode, compareMode: t.compareMode }} />
-              <div className="route-pair">
-                <LocationCombobox label={t.from} places={locations} value={origin} onChange={setOrigin} />
-                <button className="swap-button" type="button" aria-label={t.swap} onClick={() => { setOrigin(destination); setDestination(origin) }}>⇅</button>
-                <LocationCombobox label={t.to} places={locations} value={destination} onChange={setDestination} />
-              </div>
-              <div className="corridor-chips" aria-label={t.popularCorridors}>
-                {popularCorridors.map((corridor) => <button type="button" key={corridor.label} onClick={() => { setOrigin(corridor.originId); setDestination(corridor.destinationId) }}>{corridor.label}</button>)}
-              </div>
+          <div className="controls-dock-head">
+            <ModeToggle mode={mode} language={language} onChange={changeMode} labels={{ singleMode: t.singleMode, compareMode: t.compareMode }} />
+            <div className="corridor-chips" aria-label={t.popularCorridors}>
+              {popularCorridors.map((corridor) => {
+                const isActive = origin === corridor.originId && destination === corridor.destinationId
+                return (
+                  <button
+                    type="button"
+                    key={corridor.label}
+                    className={isActive ? 'active' : ''}
+                    onClick={() => { setOrigin(corridor.originId); setDestination(corridor.destinationId) }}
+                  >
+                    {corridor.label}
+                  </button>
+                )
+              })}
             </div>
-            <div className="controls-row-bottom">
+          </div>
+
+          <div className="controls-dock-main">
+            <div className="route-pair">
+              <LocationCombobox label={t.from} places={locations} value={origin} onChange={setOrigin} />
+              <button
+                className="swap-button"
+                type="button"
+                aria-label={t.swap}
+                onClick={() => { setOrigin(destination); setDestination(origin) }}
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true">
+                  <path d="M3 5h10M10.5 2.5L13 5l-2.5 2.5M13 11H3M5.5 8.5L3 11l2.5 2.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+              <LocationCombobox label={t.to} places={locations} value={destination} onChange={setDestination} />
+            </div>
+
+            <div className="time-controls-group">
               <div className="time-grid">
                 <label>
                   <span>{mode === 'single' ? t.departure : t.departureA}</span>
@@ -313,12 +360,14 @@ function App() {
                   </label>
                 )}
               </div>
-              <TimePresets labels={{ now: t.now, inOneHour: t.inOneHour, tomorrowMorning: t.tomorrowMorning, presets: t.departurePresets }} onPreset={applyPreset} />
-              <button className="primary" type="button" disabled={state === 'loading' || Boolean(formError)} onClick={() => void run()}>{state === 'loading' ? t.loading : t.analyze}</button>
+              <TimePresets labels={{ tomorrow630: t.tomorrow630, tomorrow1000: t.tomorrow1000, now: t.now, presets: t.departurePresets }} onPreset={applyPreset} />
             </div>
-            {formError && <p className="form-error" role="alert">{formError}</p>}
-            {demoEnabled && <div className="samples"><span>{t.samples}</span><button type="button" onClick={() => void run('mock')}>{t.mock}</button><button type="button" onClick={() => void run('partial')}>{t.partial}</button></div>}
+
+            <button className="primary" type="button" disabled={state === 'loading' || Boolean(formError)} onClick={() => void run()}>{state === 'loading' ? t.loading : t.analyze}</button>
           </div>
+
+          {formError && <p className="form-error" role="alert">{formError}</p>}
+          {demoEnabled && <div className="samples"><span>{t.samples}</span><button type="button" onClick={() => void run('mock')}>{t.mock}</button><button type="button" onClick={() => void run('partial')}>{t.partial}</button></div>}
         </section>
 
         {state === 'empty' && (
@@ -331,12 +380,25 @@ function App() {
               <div className="empty-prompt-actions">
                 <button type="button" className="secondary-btn" onClick={() => void runQuickCompare()}>{t.quickCompare}</button>
                 <button type="button" className="secondary-btn" onClick={() => void runRecorded()}>{t.quickRecorded}</button>
+                {demoEnabled && (
+                  <button type="button" className="text-link-btn" onClick={() => void run('partial')}>{t.partialExampleLink}</button>
+                )}
               </div>
             </div>
           </section>
         )}
         {state === 'loading' && <section className="state-panel" aria-live="polite"><div className="spinner" /><h2>{t.loading}</h2></section>}
-        {state === 'error' && <section className="state-panel error-panel" role="alert"><h2>{t.unable}</h2><p>{error}</p><button type="button" onClick={() => void run()}>{t.retry}</button>{demoEnabled && <button type="button" onClick={() => void run('mock')}>{t.openComplete}</button>}</section>}
+        {state === 'error' && (
+          <section className="state-panel error-panel" role="alert">
+            <h2>{t.unable}</h2>
+            <p>{error}</p>
+            <div className="error-actions">
+              <button type="button" className="primary-retry-btn" onClick={() => void run()}>{t.retry}</button>
+              <button type="button" className="secondary-btn" onClick={() => void runRecorded()}>{t.quickRecorded}</button>
+              {demoEnabled && <button type="button" className="text-link-btn" onClick={() => void run('partial')}>{t.seePartialExample}</button>}
+            </div>
+          </section>
+        )}
         {mode === 'compare' && resultMode === 'single' && state === 'ready' && (
           <section className="state-panel" role="status"><h2>{t.reanalyzeToCompare}</h2></section>
         )}
@@ -359,15 +421,32 @@ function App() {
             {(data.route.etaMethod === 'distance-proportional' || data.warnings.some((warning) => warning.code === 'ETA_APPROXIMATED')) && (
               <div className="route-notice" role="note">{t.approximateRouteNotice}</div>
             )}
-            <VerdictCard data={data} departureIndex={0} language={language} />
+
+            <VerdictCard data={data} departureIndex={selectedDeparture} language={language} />
             <FogStrip data={data} departures={shownDepartures} language={language} onSelectDeparture={setSelectedDeparture} />
-            <WindowsChart data={data} dateIst={departureA.slice(0, 10)} language={language} />
-            <div className="map-layout">
+
+            <div className="workspace-grid">
               <div className="map-column">
-                <h2 className="map-heading">{t.routeMap}</h2>
-                {shownDepartures.length > 1 && <div className="departure-tabs" role="tablist" aria-label={t.comparison}>
-                  {shownDepartures.map((d, i) => <button key={d.departureUtc} role="tab" aria-selected={selectedDeparture === i} className={selectedDeparture === i ? 'active' : ''} type="button" onClick={() => setSelectedDeparture(i)}>{i === 0 ? t.departureA : t.departureB}<b>{formatIst(d.departureUtc, language)}</b></button>)}
-                </div>}
+                <div className="map-column-head">
+                  <h2 className="map-heading">{t.routeMap}</h2>
+                  {shownDepartures.length > 1 && (
+                    <div className="departure-tabs" role="tablist" aria-label={t.comparison}>
+                      {shownDepartures.map((d, i) => (
+                        <button
+                          key={d.departureUtc}
+                          role="tab"
+                          aria-selected={selectedDeparture === i}
+                          className={selectedDeparture === i ? 'active' : ''}
+                          type="button"
+                          onClick={() => setSelectedDeparture(i)}
+                        >
+                          {i === 0 ? t.departureA : t.departureB}
+                          <b className="mono-num">{formatIst(d.departureUtc, language)}</b>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <Suspense fallback={<div className="map-skeleton" role="status" aria-label={t.loadingMap} />}>
                   <RouteMap
                     data={data}
@@ -376,44 +455,62 @@ function App() {
                     badgeLabel={`${mode === 'single' ? t.departure : selectedDeparture === 0 ? t.departureA : t.departureB} · ${formatIst(shownDepartures[selectedDeparture].departureUtc, language)}`}
                   />
                 </Suspense>
-                <div className="legend" aria-label={t.legend}>
-                  {([
-                    ['lt200', t.veryDenseFog, t.under200Secondary],
-                    ['m200_500', t.denseFog, t.m200Secondary],
-                    ['m500_1000', t.moderateFog, t.m500Secondary],
-                    ['m1000_5000', t.lightHaze, t.m1000Secondary],
-                    ['ge5000', t.clear, t.over5000Secondary],
-                    ['unknown', t.noForecastData, t.unknown],
-                  ] as const).map(([band, label, sub]) => (
-                    <span key={band}>
-                      <i className={`band ${band}`} style={{ backgroundImage: `url("${ditherDataUrl(band)}")` }} />
-                      <b>{label}</b>
-                      <small className="mono-num">{sub} · {km(selected?.totals.byBandM[band] ?? 0)}</small>
-                    </span>
-                  ))}
-                </div>
               </div>
 
-              <aside className="insight-column" aria-live="polite">
-                {selected && <>
-                  <p className="section-kicker">{t.forecast}</p><h2>{mode === 'single' ? t.departure : selectedDeparture === 0 ? t.departureA : t.departureB}</h2>
-                  <div className="coverage-meter"><span>{t.coverage}</span><strong>{Math.round(selected.totals.coverage * 100)}%</strong></div>
-                  <div className="coverage-track"><i style={{ width: `${selected.totals.coverage * 100}%` }} /></div>
-                  <div className="metric-grid"><div><span>{t.lower}</span><b>{km(selected.totals.lowerVisibilityM)}</b></div>{(selected.totals.unknownM ?? 0) > 0 && <div><span>{t.noForecastData}</span><b>{km(selected.totals.unknownM)}</b></div>}<div><span>{t.arrival}</span><b>{formatIst(selected.arrivalUtc, language)}</b></div></div>
-                  <div className="band-breakdown">
-                    {(() => {
-                      const bands = ['lt200', 'm200_500', 'm500_1000', 'm1000_5000', 'ge5000', 'unknown'] as const
-                      const values = bands.map((band) => selected.totals.byBandM[band])
-                      const rounded = roundBandKilometres(values)
-                      return bands.map((band, i) => {
-                        if (band === 'unknown' && rounded[i] === 0) return null
-                        const label = ({ lt200: 'veryDenseFog', m200_500: 'denseFog', m500_1000: 'moderateFog', m1000_5000: 'lightHaze', ge5000: 'clear', unknown: 'noForecastData' } as const)[band]
-                        return <div key={band}><span>{t[label]}</span><b>{km(rounded[i] * 100)}</b></div>
-                      })
-                    })()}
+              <aside className="workspace-side" aria-live="polite">
+                <WindowsChart data={data} dateIst={departureA.slice(0, 10)} language={language} />
+
+                {selected && (
+                  <div className="insight-column">
+                    <div className="insight-header">
+                      <div>
+                        <p className="section-kicker">{t.legend}</p>
+                        <h2>{mode === 'single' ? t.departure : selectedDeparture === 0 ? t.departureA : t.departureB}</h2>
+                      </div>
+                      <div className="coverage-badge">
+                        <span>{t.coverage}</span>
+                        <strong className="mono-num">{Math.round(selected.totals.coverage * 100)}%</strong>
+                      </div>
+                    </div>
+                    <div className="coverage-track"><i style={{ width: `${selected.totals.coverage * 100}%` }} /></div>
+
+                    <div className="metric-grid">
+                      <div><span>{t.lower}</span><b className="mono-num">{km(selected.totals.lowerVisibilityM)}</b></div>
+                      {(selected.totals.unknownM ?? 0) > 0 && <div><span>{t.noForecastData}</span><b className="mono-num">{km(selected.totals.unknownM)}</b></div>}
+                      <div><span>{t.arrival}</span><b className="mono-num">{formatIst(selected.arrivalUtc, language)}</b></div>
+                    </div>
+
+                    <div className="legend" aria-label={t.legend}>
+                      {(() => {
+                        const bands = ['lt200', 'm200_500', 'm500_1000', 'm1000_5000', 'ge5000', 'unknown'] as const
+                        const labels = {
+                          lt200: [t.veryDenseFog, t.under200Secondary],
+                          m200_500: [t.denseFog, t.m200Secondary],
+                          m500_1000: [t.moderateFog, t.m500Secondary],
+                          m1000_5000: [t.lightHaze, t.m1000Secondary],
+                          ge5000: [t.clear, t.over5000Secondary],
+                          unknown: [t.noForecastData, t.unknown],
+                        } as const
+                        const values = bands.map((band) => selected.totals.byBandM[band])
+                        const rounded = roundBandKilometres(values)
+                        return bands.map((band, i) => (
+                          <div className="legend-row" key={band}>
+                            <span className="legend-swatch-wrap">
+                              <i className={`band ${band}`} style={{ backgroundImage: `url("${ditherDataUrl(band)}")` }} />
+                              <span>
+                                <b>{labels[band][0]}</b>
+                                <small className="mono-num">{labels[band][1]}</small>
+                              </span>
+                            </span>
+                            <b className="mono-num legend-km">{km(rounded[i] * 100)}</b>
+                          </div>
+                        ))
+                      })()}
+                    </div>
+                    {(selected.totals.unknownM ?? 0) > 0 && <p className="unknown-warning">{t.unknownsAreNotGood}</p>}
+                    <p className="eta-note">{t.etaNotice}</p>
                   </div>
-                  {(selected.totals.unknownM ?? 0) > 0 && <p className="unknown-warning">{t.unknownsAreNotGood}</p>}<p className="eta-note">{t.etaNotice}</p>
-                </>}
+                )}
               </aside>
             </div>
 
@@ -427,8 +524,8 @@ function App() {
                     const summary = visibilityContrast?.departures[i]
                     return <article className={recommended ? 'recommended' : ''} key={d.departureUtc}>
                       <div className="card-heading"><p>{i === 0 ? t.departureA : t.departureB}</p>{recommended && <strong>{t.recommended}</strong>}</div>
-                      <b className="card-time">{formatIst(d.departureUtc, language)}</b>
-                      <dl><div><dt>{t.lower}</dt><dd>{km(d.totals.lowerVisibilityM)}</dd></div><div><dt>{t.coverage}</dt><dd>{Math.round(d.totals.coverage * 100)}%</dd></div>{d.totals.unknownM > 0 && <div><dt>{t.noForecastData}</dt><dd>{km(d.totals.unknownM)}</dd></div>}</dl>
+                      <b className="card-time mono-num">{formatIst(d.departureUtc, language)}</b>
+                      <dl><div><dt>{t.lower}</dt><dd className="mono-num">{km(d.totals.lowerVisibilityM)}</dd></div><div><dt>{t.coverage}</dt><dd className="mono-num">{Math.round(d.totals.coverage * 100)}%</dd></div>{d.totals.unknownM > 0 && <div><dt>{t.noForecastData}</dt><dd className="mono-num">{km(d.totals.unknownM)}</dd></div>}</dl>
                       <span className="below-text">{km((summary?.below1Km ?? 0) * 1000)} {t.below}</span>
                       <span className="below-text">{km((summary?.at1To5Km ?? 0) * 1000)} {t.at1To5} ({summary?.at1To5Pct ?? 0}%)</span>
                       <div className="band-bar" role="img" aria-label={`${i === 0 ? t.departureA : t.departureB}: ${t.bandBreakdown}`}>

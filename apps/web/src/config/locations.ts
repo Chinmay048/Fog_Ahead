@@ -14,4 +14,7 @@ export const locations: Place[] = [
 
 export const popularCorridors = [
   { originId: 'delhi-kashmere-gate', destinationId: 'agra-fort', label: 'Delhi → Agra' },
+  { originId: 'bareilly-junction', destinationId: 'lucknow-charbagh', label: 'Bareilly → Lucknow' },
+  { originId: 'delhi-kashmere-gate', destinationId: 'chandigarh-isbt-17', label: 'Delhi → Chandigarh' },
+  { originId: 'kanpur-central', destinationId: 'lucknow-charbagh', label: 'Kanpur → Lucknow' },
 ]

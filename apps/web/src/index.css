@@ -1,13 +1,15 @@
 :root {
-  --font-display: 'Space Grotesk', 'Noto Sans Devanagari', system-ui, sans-serif;
+  --font-display: 'Space Grotesk', 'Noto Sans Devanagari', 'Nirmala UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   --bg-page: #ffffff;
   --bg-inset: #f8fafc;
-  --border-ink: #e5e7eb;
+  --border-ink: #e2e8f0;
   --text-primary: #0f172a;
   --text-secondary: #475569;
+  --text-muted: #64748b;
   --accent-clear: #0d9488;
   --accent-warn: #b45309;
+  --accent-dense: #991b1b;
   font-family: var(--font-display);
   color: var(--text-primary);
   background: var(--bg-page);
@@ -16,7 +18,14 @@
   text-rendering: optimizeLegibility;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; max-width: 100%; overflow-x: hidden; overflow-y: auto; background: var(--bg-page); color: var(--text-primary); }
+html, body {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: #ffffff;
+  color: var(--text-primary);
+}
 body { min-width: 320px; }
 button, input, select { font: inherit; }
 button, select { cursor: pointer; }

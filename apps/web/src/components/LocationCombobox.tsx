@@ -37,6 +37,7 @@ export function LocationCombobox({ label, places, value, onChange }: Props) {
         aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
         value={query}
         onFocus={() => setOpen(true)}
+        onBlur={() => { setOpen(false); setEditedQuery(null); setActive(-1) }}
         onChange={(event) => { setEditedQuery(event.target.value); setOpen(true); setActive(-1) }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); setActive((i) => Math.min(i + 1, matches.length - 1)) }

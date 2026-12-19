@@ -1,7 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
 interface Props {
-  children: ReactNode
+  eyebrow: string
+  headline: string
+  subtitle: string
+  topBar: ReactNode
 }
 
 // 2x2 Bayer ordered-dither matrix
@@ -26,8 +29,8 @@ function renderBayerDither(
   const parent = canvas.parentElement
   if (!parent) return
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  const w = Math.max(320, parent.clientWidth || 800)
-  const h = Math.max(140, parent.clientHeight || 200)
+  const w = Math.max(240, parent.clientWidth || 540)
+  const h = Math.max(120, parent.clientHeight || 200)
   const cw = Math.round(w * dpr)
   const ch = Math.round(h * dpr)
   if (canvas.width !== cw || canvas.height !== ch) {
@@ -91,10 +94,10 @@ function renderBayerDither(
       const qG = clampByte(Math.round((rawG + bayer * step) / step) * step) * scanFactor * vignette
       const qB = clampByte(Math.round((rawB + bayer * step) / step) * step) * scanFactor * vignette
 
-      // Blend subtly toward clean white so foreground dark-ink text stays crisp
-      const r = Math.round(qR * 0.28 + 255 * 0.72)
-      const g = Math.round(qG * 0.28 + 255 * 0.72)
-      const b = Math.round(qB * 0.28 + 255 * 0.72)
+      // High-key blend into pure #FFFFFF so the misty road feels like a Swiss meteorological print
+      const r = Math.round(qR * 0.52 + 255 * 0.48)
+      const g = Math.round(qG * 0.52 + 255 * 0.48)
+      const b = Math.round(qB * 0.52 + 255 * 0.48)
 
       const yStart = Math.floor(gy * cell)
       const yEnd = Math.min(ch, Math.ceil((gy + 1) * cell))
@@ -116,14 +119,14 @@ function renderBayerDither(
   ctx.putImageData(out, 0, 0)
 }
 
-export function HeroDitherBanner({ children }: Props) {
-  const headerRef = useRef<HTMLElement>(null)
+export function HeroDitherBanner({ eyebrow, headline, subtitle, topBar }: Props) {
+  const heroRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
-    const header = headerRef.current
-    if (!canvas || !header) return
+    const hero = heroRef.current
+    if (!canvas || !hero) return
 
     const img = new Image()
     img.src = '/hero-fog.webp'
@@ -143,7 +146,7 @@ export function HeroDitherBanner({ children }: Props) {
     }
 
     const tick = (now: number) => {
-      if (!reduceMotion && visible && now - lastTick >= 680) {
+      if (!reduceMotion && visible && now - lastTick >= 720) {
         lastTick = now
         phase = (phase + 1) & 1
         draw()
@@ -169,7 +172,7 @@ export function HeroDitherBanner({ children }: Props) {
             visible = entries[0]?.isIntersecting ?? true
           })
         : null
-    observer?.observe(header)
+    observer?.observe(hero)
 
     return () => {
       window.removeEventListener('resize', onResize)
@@ -179,10 +182,20 @@ export function HeroDitherBanner({ children }: Props) {
   }, [])
 
   return (
-    <header ref={headerRef} className="hero-banner">
-      <canvas ref={canvasRef} className="hero-banner-canvas" aria-hidden="true" />
-      <div className="hero-banner-scrim" aria-hidden="true" />
-      <div className="hero-banner-inner">{children}</div>
+    <header className="site-header">
+      <div className="top-bar">
+        <div className="top-bar-inner">{topBar}</div>
+      </div>
+      <section ref={heroRef} className="editorial-hero" aria-label={headline}>
+        <div className="hero-copy-col">
+          <p className="eyebrow">{eyebrow}</p>
+          <h1>{headline}</h1>
+          <p className="hero-subtitle">{subtitle}</p>
+        </div>
+        <div className="hero-art-col" aria-hidden="true">
+          <canvas ref={canvasRef} className="hero-banner-canvas" />
+        </div>
+      </section>
     </header>
   )
 }
