@@ -23,6 +23,13 @@ Parameters:
     Type: String
     Default: ap-south-1
     Description: AWS region for Amazon Location Routes v2
+  OpsEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address for ops alarm notifications
+
+Conditions:
+  HasOpsEmail: !Not [!Equals [!Ref OpsEmail, ""]]
 
 Globals:
   Function:
@@ -33,6 +40,15 @@ Globals:
       - x86_64
 
 Resources:
+  FogAheadHttpApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/apigateway/${AWS::StackName}-http-api"
+      RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: FogAhead
+
   FogAheadHttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -47,6 +63,11 @@ Resources:
       DefaultRouteSettings:
         ThrottlingRateLimit: 10
         ThrottlingBurstLimit: 20
+      AccessLogSettings:
+        DestinationArn: !GetAtt FogAheadHttpApiAccessLogGroup.Arn
+        Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","method":"$context.httpMethod","path":"$context.routeKey","status":"$context.status","latency":"$context.responseLatency","integrationError":"$context.integrationErrorMessage"}'
+      Tags:
+        Project: FogAhead
 
   WeatherCacheTable:
     Type: AWS::DynamoDB::Table
@@ -61,6 +82,9 @@ Resources:
       TimeToLiveSpecification:
         AttributeName: expiresAt
         Enabled: true
+      Tags:
+        - Key: Project
+          Value: FogAhead
 
   FogAlertsTable:
     Type: AWS::DynamoDB::Table
@@ -75,23 +99,51 @@ Resources:
       TimeToLiveSpecification:
         AttributeName: expiresAt
         Enabled: true
+      Tags:
+        - Key: Project
+          Value: FogAhead
 
   FogAlertsTopic:
     Type: AWS::SNS::Topic
     Properties:
       DisplayName: FogAhead Alerts
+      Tags:
+        - Key: Project
+          Value: FogAhead
+
+  FogOpsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: FogAhead Ops Alarms
+      Tags:
+        - Key: Project
+          Value: FogAhead
+
+  FogOpsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasOpsEmail
+    Properties:
+      TopicArn: !Ref FogOpsTopic
+      Protocol: email
+      Endpoint: !Ref OpsEmail
 
   AnalyzeFunctionLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub "/aws/lambda/${AnalyzeFunction}"
       RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: FogAhead
 
   AnalyzeFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../apps/api/dist-lambda
       Handler: handler.handler
+      Tracing: Active
+      Tags:
+        Project: FogAhead
       Environment:
         Variables:
           MAX_HORIZON_H: !Ref MaxHorizonH
@@ -161,13 +213,19 @@ Resources:
     Properties:
       LogGroupName: !Sub "/aws/lambda/${AlertCheckerFunction}"
       RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: FogAhead
 
   AlertCheckerFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Runtime: nodejs20.x
+      Runtime: nodejs22.x
       CodeUri: ../apps/api/dist-lambda
       Handler: alertChecker.handler
+      Tracing: Active
+      Tags:
+        Project: FogAhead
       Environment:
         Variables:
           MAX_HORIZON_H: !Ref MaxHorizonH
@@ -199,6 +257,193 @@ Resources:
             Description: Check active FogAhead alerts every 30 minutes
             Enabled: true
 
+  AnalyzeFunctionErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: AnalyzeFunction Errors >= 1 in 5 minutes
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AnalyzeFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref FogOpsTopic
+      Tags:
+        - Key: Project
+          Value: FogAhead
+
+  HttpApi5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: FogAheadHttpApi 5xx >= 1 in 5 minutes
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref FogAheadHttpApi
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref FogOpsTopic
+      Tags:
+        - Key: Project
+          Value: FogAhead
+
+  AnalyzeFunctionThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: AnalyzeFunction Throttles >= 1 in 5 minutes
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AnalyzeFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref FogOpsTopic
+      Tags:
+        - Key: Project
+          Value: FogAhead
+
+  AnalyzeFunctionDurationP95Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: AnalyzeFunction p95 Duration > 15000 ms
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AnalyzeFunction
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 15000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref FogOpsTopic
+      Tags:
+        - Key: Project
+          Value: FogAhead
+
+  AlertCheckerFunctionErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: AlertCheckerFunction Errors >= 1 in 5 minutes
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AlertCheckerFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref FogOpsTopic
+      Tags:
+        - Key: Project
+          Value: FogAhead
+
+  FogAheadDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: FogAhead
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "Lambda Invocations & Errors",
+                "region": "${AWS::Region}",
+                "period": 300,
+                "stat": "Sum",
+                "metrics": [
+                  [ "AWS/Lambda", "Invocations", "FunctionName", "${AnalyzeFunction}" ],
+                  [ ".", "Errors", ".", "." ],
+                  [ ".", "Invocations", ".", "${AlertCheckerFunction}" ],
+                  [ ".", "Errors", ".", "." ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "Lambda p95 Duration (ms)",
+                "region": "${AWS::Region}",
+                "period": 300,
+                "stat": "p95",
+                "metrics": [
+                  [ "AWS/Lambda", "Duration", "FunctionName", "${AnalyzeFunction}" ],
+                  [ ".", "Duration", ".", "${AlertCheckerFunction}" ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 6,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "HTTP API 4xx / 5xx & Latency",
+                "region": "${AWS::Region}",
+                "period": 300,
+                "metrics": [
+                  [ "AWS/ApiGateway", "4xx", "ApiId", "${FogAheadHttpApi}", { "stat": "Sum" } ],
+                  [ ".", "5xx", ".", ".", { "stat": "Sum" } ],
+                  [ ".", "Latency", ".", ".", { "stat": "p95", "yAxis": "right" } ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 6,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "DynamoDB Consumed Capacity",
+                "region": "${AWS::Region}",
+                "period": 300,
+                "stat": "Sum",
+                "metrics": [
+                  [ "AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${WeatherCacheTable}" ],
+                  [ ".", "ConsumedWriteCapacityUnits", ".", "." ],
+                  [ ".", "ConsumedReadCapacityUnits", ".", "${FogAlertsTable}" ],
+                  [ ".", "ConsumedWriteCapacityUnits", ".", "." ]
+                ]
+              }
+            }
+          ]
+        }
+
 Outputs:
   ApiUrl:
     Description: HTTP API endpoint URL
@@ -218,3 +463,9 @@ Outputs:
   FogAlertsTopicArn:
     Description: SNS topic ARN for fog alert notifications
     Value: !Ref FogAlertsTopic
+  FogOpsTopicArn:
+    Description: SNS topic ARN for ops alarm notifications
+    Value: !Ref FogOpsTopic
+  DashboardUrl:
+    Description: CloudWatch dashboard URL for FogAhead
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=FogAhead"

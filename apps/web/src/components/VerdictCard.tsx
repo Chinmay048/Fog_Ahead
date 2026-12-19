@@ -28,6 +28,18 @@ function buildVerdictHeadline(
       return { title: t.suppress, reason: t.suppressHelp }
     }
     if (verdict === 'no_material_difference') {
+      const hazyA = data.departures[0].totals.byBandM.m1000_5000 ?? 0
+      const hazyB = data.departures[1].totals.byBandM.m1000_5000 ?? 0
+      const diffKm = Math.round(Math.abs(hazyA - hazyB) / 1000)
+      if (diffKm > 0) {
+        const betterOpt = hazyA < hazyB ? t.optionA : t.optionB
+        return {
+          title: language === 'hi'
+            ? `घने कोहरे में कोई अंतर नहीं। ${betterOpt} में ${diffKm} किमी कम दृश्यता (1 से 5 किमी) कम है।`
+            : `No dense-fog difference. ${betterOpt} has ${diffKm} km less reduced visibility (1 to 5 km)`,
+          reason: data.comparison.reasons[0] ?? '',
+        }
+      }
       return {
         title: language === 'hi' ? 'दोनों समय लगभग एक जैसे हैं' : 'Both times look similar',
         reason: data.comparison.reasons[0] ?? '',
@@ -104,7 +116,7 @@ export function VerdictCard({
 
   const coverageSentence = language === 'hi'
     ? `${t.coverageOf} ${formatKm(totalM, 'hi')} ${t.ofTotalKm} ${formatKm(knownM, 'hi')} की जानकारी उपलब्ध है।`
-    : `${t.coverageOf} ${Math.round(knownM / 1000)} ${t.ofTotalKm} ${formatKm(totalM, 'en')}.`
+    : `${t.coverageOf} ${formatKm(knownM, 'en').replace(/ km$/, '')} ${t.ofTotalKm} ${formatKm(totalM, 'en')}.`
 
   return (
     <section className="verdict-card" aria-labelledby="verdict-heading">
