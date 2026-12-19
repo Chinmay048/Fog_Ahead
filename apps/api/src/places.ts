@@ -11,6 +11,36 @@ export const PLACES: Record<string, Place> = {
     name: "Agra Fort",
     position: [78.021, 27.18],
   },
+  "lucknow-charbagh": {
+    id: "lucknow-charbagh",
+    name: "Lucknow (Charbagh)",
+    position: [80.9231, 26.8324],
+  },
+  "chandigarh-isbt-17": {
+    id: "chandigarh-isbt-17",
+    name: "Chandigarh (ISBT 17)",
+    position: [76.7792, 30.7354],
+  },
+  "jaipur-sindhi-camp": {
+    id: "jaipur-sindhi-camp",
+    name: "Jaipur (Sindhi Camp)",
+    position: [75.7996, 26.9225],
+  },
+  "amritsar-junction": {
+    id: "amritsar-junction",
+    name: "Amritsar Junction",
+    position: [74.8671, 31.6332],
+  },
+  "bareilly-junction": {
+    id: "bareilly-junction",
+    name: "Bareilly Junction",
+    position: [79.4103, 28.3381],
+  },
+  "kanpur-central": {
+    id: "kanpur-central",
+    name: "Kanpur Central",
+    position: [80.3512, 26.4539],
+  },
 };
 
 export function getPlace(id: string): Place | undefined {

@@ -227,6 +227,20 @@ $acoEvil = $r9b.Headers["access-control-allow-origin"]
 $p9b = [string]::IsNullOrWhiteSpace($acoEvil)
 Add-CheckResult -Name "9b. CORS disallowed origin" -Passed $p9b -StatusCode $r9b.StatusCode -LatencyMs $r9b.LatencyMs -Detail "acao=$acoEvil"
 
+# 10. POST /v1/windows -> 200 sweep
+$winReq = [PSCustomObject]@{
+  schemaVersion = "1.0"
+  originId      = $baseReq.originId
+  destinationId = $baseReq.destinationId
+  startUtc      = $depAUtc
+  fromHourIst   = 3
+  toHourIst     = 6
+  stepMinutes   = 60
+}
+$r10 = Invoke-ApiRequest -Method "POST" -Uri "$base/v1/windows" -ContentType "application/json" -Body ($winReq | ConvertTo-Json -Depth 5)
+$p10 = ($r10.StatusCode -eq 200) -and ($null -ne $r10.Json) -and ($r10.Json.departures.Count -eq 4) -and ($null -ne $r10.Json.recommendation.status)
+Add-CheckResult -Name "10. POST /v1/windows (live)" -Passed $p10 -StatusCode $r10.StatusCode -LatencyMs $r10.LatencyMs -Detail "deps=$($r10.Json.departures.Count) status=$($r10.Json.recommendation.status)"
+
 $results | Format-Table -AutoSize
 
 $failed = @($results | Where-Object { $_.Result -eq "FAIL" })

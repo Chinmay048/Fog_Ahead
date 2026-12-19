@@ -1,4 +1,4 @@
-import type { AnalyzeRequest, AnalyzeResponse } from '@fogahead/contracts'
+import type { AnalyzeRequest, AnalyzeResponse, WindowsRequest, WindowsResponse } from '@fogahead/contracts'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 const REQUEST_TIMEOUT_MS = 20_000
@@ -47,6 +47,19 @@ export async function analyze(request: AnalyzeRequest): Promise<AnalyzeResponse>
   return payload
 }
 
+export async function fetchWindows(request: WindowsRequest): Promise<WindowsResponse> {
+  if (!apiBaseUrl) {
+    throw new ApiRequestError('not_configured')
+  }
+  const payload = await fetchJson(`${apiBaseUrl}/v1/windows`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+  if (!isWindowsResponse(payload)) throw new ApiRequestError('invalid_response')
+  return payload
+}
+
 export async function loadFixture(name: 'mock' | 'partial'): Promise<AnalyzeResponse> {
   const payload = await fetchJson(`/analyze.${name}.json`)
   if (!isAnalyzeResponse(payload)) throw new ApiRequestError('invalid_response')
@@ -74,4 +87,14 @@ function isAnalyzeResponse(value: unknown): value is AnalyzeResponse {
       !Array.isArray(value.origin.position) || !Array.isArray(value.destination.position)) return false
   return value.warnings.every((warning) => isRecord(warning) && typeof warning.code === 'string' && typeof warning.message === 'string') &&
     value.limitations.every((limitation) => typeof limitation === 'string')
+}
+
+function isWindowsResponse(value: unknown): value is WindowsResponse {
+  if (!isRecord(value) || value.schemaVersion !== '1.0' ||
+      !Array.isArray(value.departures) || !isRecord(value.recommendation) ||
+      !Array.isArray(value.warnings) || !Array.isArray(value.limitations)) return false
+  return typeof value.recommendation.status === 'string' &&
+    typeof value.recommendation.reason === 'string' &&
+    value.departures.every((d) => isRecord(d) && typeof d.departureUtc === 'string' &&
+      typeof d.reducedVisibilityM === 'number' && typeof d.lowerVisibilityM === 'number')
 }

@@ -1,11 +1,11 @@
-﻿Soak Test Evidence — 2026-12-19
-Timestamp (UTC): 2026-12-19T06:52:04Z
+Soak Test Evidence — 2026-12-19
+Timestamp (UTC): 2026-12-19T14:08:17Z
 Endpoint: https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com/v1/analyze
 Request body: {"schemaVersion":"1.0","originId":"delhi-kashmere-gate","destinationId":"agra-fort","departures":["2026-12-20T01:00:00Z","2026-12-20T04:30:00Z"],"dataMode":"live"}
 
 Sequential (spacing 4s) (30 calls): 200=30, non-200=0, codes=[200:30]
-  latency ms: min=862 p50=924 p95=1140 max=2348
+  latency ms: min=328 p50=381 p95=1219 max=1333
 Parallel burst (10 calls): 200=10, non-200=0, codes=[200:10]
-  latency ms: min=661 p50=1471 p95=2815 max=2815
+  latency ms: min=469 p50=535 p95=2704 max=2704
 
 Failures: 0

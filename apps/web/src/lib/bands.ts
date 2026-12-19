@@ -12,12 +12,12 @@ export const SEGMENT_BANDS: readonly SegmentBand[] = [
 ]
 
 export const BAND_COLORS: Record<SegmentBand, string> = {
-  lt200: '#b42318',
-  m200_500: '#ef6820',
-  m500_1000: '#fdb022',
-  m1000_5000: '#84ca66',
-  ge5000: '#16794a',
-  unknown: '#98a2b3',
+  lt200: '#7A1F33',
+  m200_500: '#7A1F33',
+  m500_1000: '#C8553D',
+  m1000_5000: '#D9A441',
+  ge5000: '#2F8F6B',
+  unknown: '#B8BEC2',
 }
 
 const bandLabels: Record<Language, Record<SegmentBand, string>> = {
@@ -25,17 +25,17 @@ const bandLabels: Record<Language, Record<SegmentBand, string>> = {
     lt200: 'Under 200 m',
     m200_500: '200–500 m',
     m500_1000: '500–1,000 m',
-    m1000_5000: '1–5 km',
+    m1000_5000: 'Reduced visibility (1 to 5 km)',
     ge5000: '5 km or more',
     unknown: 'Unknown',
   },
   hi: {
-    lt200: '200 मीटर से कम',
-    m200_500: '200–500 मीटर',
-    m500_1000: '500–1,000 मीटर',
-    m1000_5000: '1–5 किमी',
-    ge5000: '5 किमी या अधिक',
-    unknown: 'अज्ञात',
+    lt200: 'बहुत घना कोहरा (200 मीटर से कम)',
+    m200_500: 'घना कोहरा (200–500 मीटर)',
+    m500_1000: 'कोहरा (500–1,000 मीटर)',
+    m1000_5000: 'कम दिखाई देना (1 से 5 किमी)',
+    ge5000: 'साफ़ दिखाई देना (5 किमी+)',
+    unknown: 'जानकारी उपलब्ध नहीं',
   },
 }
 
@@ -72,10 +72,10 @@ const verdictLabels: Record<Language, Record<ComparisonVerdict, string>> = {
     suppressed_insufficient_coverage: 'Insufficient forecast coverage to compare departures',
   },
   hi: {
-    A_lower_forecast_exposure: 'प्रस्थान A में कम पूर्वानुमान जोखिम है',
-    B_lower_forecast_exposure: 'प्रस्थान B में कम पूर्वानुमान जोखिम है',
-    no_material_difference: 'दोनों प्रस्थानों के पूर्वानुमान जोखिम में कोई बड़ा अंतर नहीं है',
-    suppressed_insufficient_coverage: 'तुलना के लिए पर्याप्त पूर्वानुमान उपलब्ध नहीं है',
+    A_lower_forecast_exposure: 'पहला समय (A) चुनने पर कम कोहरे का अनुमान है',
+    B_lower_forecast_exposure: 'दूसरा समय (B) चुनने पर कम कोहरे का अनुमान है',
+    no_material_difference: 'दोनों समय के अनुमान में कोई बड़ा अंतर नहीं है',
+    suppressed_insufficient_coverage: 'तुलना दिखाने के लिए पर्याप्त जानकारी उपलब्ध नहीं है',
   },
 }
 
@@ -124,10 +124,10 @@ export function verdictLabel(verdict: ComparisonVerdict, language: Language = 'e
 
 export function formatVisibility(visibilityM: number | null, language: Language = 'en'): string {
   if (visibilityM === null) {
-    return language === 'hi' ? 'उपयोग योग्य पूर्वानुमान नहीं' : 'No usable forecast'
+    return language === 'hi' ? 'जानकारी उपलब्ध नहीं' : 'No forecast available'
   }
   if (visibilityM < 1000) {
-    return `${Math.round(visibilityM)} ${language === 'hi' ? 'मी' : 'm'}`
+    return `${Math.round(visibilityM)} ${language === 'hi' ? 'मीटर' : 'm'}`
   }
   const km = visibilityM / 1000
   return `${Number.isInteger(km) ? String(km) : km.toFixed(1)} ${language === 'hi' ? 'किमी' : 'km'}`

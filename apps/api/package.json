@@ -12,6 +12,7 @@
     "explore": "tsx scripts/explore-hours.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1194.0",
     "@aws-sdk/client-geo-routes": "^3.1192.0",
     "@fogahead/contracts": "*",
     "@fogahead/engine": "*"

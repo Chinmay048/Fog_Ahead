@@ -128,3 +128,57 @@ export interface AnalyzeResponse {
   limitations: string[];                  // fixed wording list, see 6.4
   timing: { totalMs: number; routingMs: number | null; forecastMs: number | null; engineMs: number };
 }
+
+export interface WindowsRequest {
+  schemaVersion: "1.0";
+  originId: string;
+  destinationId: string;
+  dateIst?: string;                       // "YYYY-MM-DD" in IST (+05:30)
+  startUtc?: IsoUtc;                      // alternative to dateIst: explicit sweep start in UTC
+  fromHourIst?: number;                   // default 3 (03:00 IST)
+  toHourIst?: number;                     // default 12 (12:00 IST)
+  stepMinutes?: number;                   // default 30, min 15
+  options?: { sampleIntervalM?: number };
+}
+
+export interface WindowDepartureSummary {
+  departureUtc: IsoUtc;
+  departureIstLabel: string;
+  arrivalUtc: IsoUtc;
+  coverage: number;                       // knownM / totalM, 0..1
+  byBandM: Record<SegmentBand, number>;
+  lowerVisibilityM: number;               // lt200 + m200_500 + m500_1000 (< 1 km)
+  reducedVisibilityM: number;             // lt200 + m200_500 + m500_1000 + m1000_5000 (< 5 km)
+  reducedVisibilityLabel: string;         // "forecast reduced visibility, below 5 km"
+}
+
+export type WindowRecommendationStatus =
+  | "recommended"
+  | "no_material_difference"
+  | "insufficient_coverage";
+
+export interface WindowRecommendation {
+  status: WindowRecommendationStatus;
+  bestDepartureUtc: IsoUtc | null;
+  bestDepartureIstLabel: string | null;
+  reducedVisibilityLabel: string;
+  bestReducedVisibilityM: number | null;
+  worstReducedVisibilityM: number | null;
+  materialThresholdM: number;
+  reason: string;
+}
+
+export interface WindowsResponse {
+  schemaVersion: "1.0";
+  requestId: string;
+  dataMode: "live";
+  origin: Place;
+  destination: Place;
+  route: RouteInfo;
+  forecast: ForecastProvenance;
+  departures: WindowDepartureSummary[];
+  recommendation: WindowRecommendation;
+  warnings: Warning[];
+  limitations: string[];
+  timing: { totalMs: number; routingMs: number | null; forecastMs: number | null; engineMs: number };
+}

@@ -19,9 +19,52 @@ function run(body: string | null | undefined, maxHorizonH?: number) {
 }
 
 describe("places & request validation", () => {
-  it("exposes curated places in [lon, lat] order", () => {
+  it("exposes all 8 curated places in [lon, lat] order", () => {
+    expect(Object.keys(PLACES)).toEqual([
+      "delhi-kashmere-gate",
+      "agra-fort",
+      "lucknow-charbagh",
+      "chandigarh-isbt-17",
+      "jaipur-sindhi-camp",
+      "amritsar-junction",
+      "bareilly-junction",
+      "kanpur-central",
+    ]);
     expect(PLACES["delhi-kashmere-gate"].position).toEqual([77.228, 28.667]);
     expect(PLACES["agra-fort"].position).toEqual([78.021, 27.18]);
+    expect(PLACES["lucknow-charbagh"].position).toEqual([80.9231, 26.8324]);
+    expect(PLACES["chandigarh-isbt-17"].position).toEqual([76.7792, 30.7354]);
+    expect(PLACES["jaipur-sindhi-camp"].position).toEqual([75.7996, 26.9225]);
+    expect(PLACES["amritsar-junction"].position).toEqual([74.8671, 31.6332]);
+    expect(PLACES["bareilly-junction"].position).toEqual([79.4103, 28.3381]);
+    expect(PLACES["kanpur-central"].position).toEqual([80.3512, 26.4539]);
+  });
+
+  it("accepts all 8 curated place IDs and rejects same-place requests", () => {
+    const ids = Object.keys(PLACES);
+    for (let i = 0; i < ids.length; i += 1) {
+      const originId = ids[i];
+      const destinationId = ids[(i + 1) % ids.length];
+      const res = run(JSON.stringify({ ...VALID_BODY, originId, destinationId }));
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.origin.id).toBe(originId);
+        expect(res.destination.id).toBe(destinationId);
+      }
+    }
+
+    const samePlace = run(
+      JSON.stringify({
+        ...VALID_BODY,
+        originId: "bareilly-junction",
+        destinationId: "bareilly-junction",
+      })
+    );
+    expect(samePlace.ok).toBe(false);
+    if (!samePlace.ok) {
+      expect(samePlace.statusCode).toBe(400);
+      expect(samePlace.body.error.code).toBe("INVALID_REQUEST");
+    }
   });
 
   it("accepts a valid AnalyzeRequest", () => {
