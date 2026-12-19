@@ -199,15 +199,20 @@ $r6 = Invoke-ApiRequest -Method "POST" -Uri "$base/v1/analyze" -ContentType "app
 $p6 = ($r6.StatusCode -eq 400) -and (Test-ErrorResponse -Json $r6.Json -ExpectedCode "INVALID_REQUEST")
 Add-CheckResult -Name "6. Same departure twice" -Passed $p6 -StatusCode $r6.StatusCode -LatencyMs $r6.LatencyMs -Detail "code=$($r6.Json.error.code)"
 
-# 7. Unknown path -> 404 typed
+# 7. Unknown path -> 404 (API Gateway native 404 since /{proxy+} is removed)
 $r7 = Invoke-ApiRequest -Method "GET" -Uri "$base/v1/does-not-exist"
-$p7 = ($r7.StatusCode -eq 404) -and (Test-ErrorResponse -Json $r7.Json)
-Add-CheckResult -Name "7. Unknown path" -Passed $p7 -StatusCode $r7.StatusCode -LatencyMs $r7.LatencyMs -Detail "code=$($r7.Json.error.code)"
+$p7 = ($r7.StatusCode -eq 404)
+Add-CheckResult -Name "7. Unknown path" -Passed $p7 -StatusCode $r7.StatusCode -LatencyMs $r7.LatencyMs -Detail "status=$($r7.StatusCode)"
 
-# 8. Wrong method -> 405 typed
+# 7b. GET /v1/places?q=Meerut -> 200 with India suggestions
+$r7b = Invoke-ApiRequest -Method "GET" -Uri "$base/v1/places?q=Meerut"
+$p7b = ($r7b.StatusCode -eq 200) -and ($null -ne $r7b.Json) -and ($r7b.Json.schemaVersion -eq "1.0") -and ($r7b.Json.suggestions.Count -gt 0)
+Add-CheckResult -Name "7b. GET /v1/places?q=Meerut" -Passed $p7b -StatusCode $r7b.StatusCode -LatencyMs $r7b.LatencyMs -Detail "count=$($r7b.Json.suggestions.Count)"
+
+# 8. Wrong method -> 404 (API Gateway native 404 since /{proxy+} is removed) or 405 typed
 $r8 = Invoke-ApiRequest -Method "POST" -Uri "$base/v1/health" -ContentType "application/json" -Body "{}"
-$p8 = ($r8.StatusCode -eq 405) -and (Test-ErrorResponse -Json $r8.Json)
-Add-CheckResult -Name "8. Wrong method" -Passed $p8 -StatusCode $r8.StatusCode -LatencyMs $r8.LatencyMs -Detail "code=$($r8.Json.error.code)"
+$p8 = ($r8.StatusCode -eq 404) -or (($r8.StatusCode -eq 405) -and (Test-ErrorResponse -Json $r8.Json))
+Add-CheckResult -Name "8. Wrong method" -Passed $p8 -StatusCode $r8.StatusCode -LatencyMs $r8.LatencyMs -Detail "status=$($r8.StatusCode)"
 
 # 9a. OPTIONS preflight allowed origin
 $r9a = Invoke-ApiRequest -Method "OPTIONS" -Uri "$base/v1/analyze" -Headers @{
