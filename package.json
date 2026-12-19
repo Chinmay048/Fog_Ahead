@@ -8,6 +8,7 @@
   ],
   "scripts": {
     "typecheck": "tsc -b",
+    "pretest": "npm run build -w @fogahead/contracts -w @fogahead/engine",
     "test": "vitest run",
     "build": "tsc -b"
   },

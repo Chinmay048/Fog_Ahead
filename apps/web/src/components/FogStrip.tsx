@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, Check, CloudFog, HelpCircle, SunDim } from 'lucide-react'
 import type { AnalyzeResponse, DepartureResult, SegmentBand } from '@fogahead/contracts'
 import { copy, type Language } from '../i18n'
 import { BAND_COLORS, bandLabel, formatKm, formatVisibility } from '../lib/bands'
@@ -72,11 +71,11 @@ export function FogStrip({
   const activeRowTag = activeHover ? (activeHover.rowIndex === 0 ? 'A' : 'B') : 'A'
 
   const legendItems = [
-    { key: 'clear', band: 'ge5000' as SegmentBand, label: t.clearLabel, pat: 'pat-clear', icon: <Check size={12} aria-hidden="true" /> },
-    { key: 'hazy', band: 'm1000_5000' as SegmentBand, label: t.hazyLabel, pat: 'pat-hazy', icon: <SunDim size={12} aria-hidden="true" /> },
-    { key: 'fog', band: 'm500_1000' as SegmentBand, label: t.fogLabel, pat: 'pat-fog', icon: <CloudFog size={12} aria-hidden="true" /> },
-    { key: 'dense', band: 'lt200' as SegmentBand, label: t.denseFogLabel, pat: 'pat-dense', icon: <AlertTriangle size={12} aria-hidden="true" /> },
-    { key: 'unknown', band: 'unknown' as SegmentBand, label: t.unknownLabel, pat: 'pat-unknown', icon: <HelpCircle size={12} aria-hidden="true" /> },
+    { key: 'clear', band: 'ge5000' as SegmentBand, label: t.clearLabel, pat: 'pat-clear' },
+    { key: 'hazy', band: 'm1000_5000' as SegmentBand, label: t.hazyLabel, pat: 'pat-hazy' },
+    { key: 'fog', band: 'm500_1000' as SegmentBand, label: t.fogLabel, pat: 'pat-fog' },
+    { key: 'dense', band: 'lt200' as SegmentBand, label: t.denseFogLabel, pat: 'pat-dense' },
+    { key: 'unknown', band: 'unknown' as SegmentBand, label: t.unknownLabel, pat: 'pat-unknown' },
   ]
 
   const startKm = seg ? (seg.startM / 1000).toFixed(0) : '0'
@@ -152,7 +151,6 @@ export function FogStrip({
         {legendItems.map((item) => (
           <li key={item.key} className="legend-pill">
             <span className={`legend-swatch ${item.pat}`} style={{ backgroundColor: BAND_COLORS[item.band] }} aria-hidden="true" />
-            <span className="legend-icon">{item.icon}</span>
             <span>{item.label}</span>
           </li>
         ))}

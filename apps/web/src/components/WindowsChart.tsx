@@ -153,64 +153,69 @@ export function WindowsChart({ data, dateIst, language, onSelectTime }: Props) {
         <p className="windows-reason">{windows.recommendation.reason}</p>
       )}
 
-      <div className="windows-chart-frame">
-        <div className="windows-y-scale" aria-hidden="true">
-          <span className="tabular-num">{formatKm(Math.round(maxExposureM), language)}</span>
-          <span className="tabular-num">{formatKm(Math.round(maxExposureM / 2), language)}</span>
-          <span className="tabular-num">0</span>
-        </div>
-        <div className="windows-bars-scroll">
-          <div className="windows-bars" role="group" aria-label={`${t.windowsTitle}, ${windows.departures.length} departures`}>
-            {windows.departures.map((dep, idx) => {
-              const isBest = bestUtc === dep.departureUtc
-              const isUnavailable = dep.coverage < minCoverage || dep.coverage === 0
-              const isZero = !isUnavailable && dep.reducedVisibilityM === 0
-              const pct = isUnavailable
-                ? 0
-                : isZero
-                  ? 0
-                  : Math.max(5, Math.round((dep.reducedVisibilityM / maxExposureM) * 100))
-              const band = dominantBand(dep.byBandM)
-              const timeShort = formatIst(dep.departureUtc, language).replace(/.*,\s*/, '').replace(' IST', '')
-              const localVal = utcToIstLocal(dep.departureUtc)
-              const showTimeLabel = idx % 2 === 0 || idx === windows.departures.length - 1 || isBest
-              const band1To5M = dep.byBandM.m1000_5000 ?? 0
+      <div className="windows-rows" role="group" aria-label={`${t.windowsTitle}, ${windows.departures.length} departures`}>
+        {(() => {
+          const half = Math.ceil(windows.departures.length / 2)
+          const rowSlices = [windows.departures.slice(0, half), windows.departures.slice(half)].filter((r) => r.length > 0)
+          return rowSlices.map((rowDeps, rowIdx) => (
+            <div className="windows-chart-frame" key={rowIdx}>
+              <div className="windows-y-scale" aria-hidden="true">
+                <span className="tabular-num">{formatKm(Math.round(maxExposureM), language)}</span>
+                <span className="tabular-num">{formatKm(Math.round(maxExposureM / 2), language)}</span>
+                <span className="tabular-num">0</span>
+              </div>
+              <div className="windows-bars">
+                {rowDeps.map((dep) => {
+                  const isBest = bestUtc === dep.departureUtc
+                  const isUnavailable = dep.coverage < minCoverage || dep.coverage === 0
+                  const isZero = !isUnavailable && dep.reducedVisibilityM === 0
+                  const pct = isUnavailable
+                    ? 0
+                    : isZero
+                      ? 0
+                      : Math.max(5, Math.round((dep.reducedVisibilityM / maxExposureM) * 100))
+                  const band = dominantBand(dep.byBandM)
+                  const timeShort = formatIst(dep.departureUtc, language).replace(/.*,\s*/, '').replace(' IST', '')
+                  const localVal = utcToIstLocal(dep.departureUtc)
+                  const band1To5M = dep.byBandM.m1000_5000 ?? 0
 
-              return (
-                <button
-                  type="button"
-                  className={`windows-bar-col${isBest ? ' is-best' : ''}${isUnavailable ? ' is-unavailable' : ''}${isZero ? ' is-zero' : ''}`}
-                  key={dep.departureUtc}
-                  title={`${dep.departureIstLabel} · ${t.windowsReducedLabel}: ${isUnavailable ? t.unknownLabel : formatKm(dep.reducedVisibilityM, language)} (1–5 km: ${formatKm(band1To5M, language)}, ${t.windowsLowerLabel}: ${formatKm(dep.lowerVisibilityM, language)})`}
-                  aria-label={`${dep.departureIstLabel}: ${isUnavailable ? t.unknownLabel : formatKm(dep.reducedVisibilityM, language)}`}
-                  onClick={() => onSelectTime?.(localVal)}
-                >
-                  <span className="windows-bar-val tabular-num">
-                    {isUnavailable ? '—' : isZero ? '0' : `${Math.round(dep.reducedVisibilityM / 1000)}`}
-                  </span>
-                  <div className="windows-bar-track">
-                    {isUnavailable ? (
-                      <div className="windows-bar-unavailable" />
-                    ) : isZero ? (
-                      <div className="windows-bar-zero" />
-                    ) : (
-                      <div
-                        className="windows-bar-fill"
-                        style={{
-                          height: `${pct}%`,
-                          backgroundColor: BAND_COLORS[band],
-                        }}
-                      />
-                    )}
-                  </div>
-                  <span className={`windows-bar-time tabular-num${showTimeLabel ? '' : ' is-minor'}`}>
-                    {timeShort}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
+                  return (
+                    <button
+                      type="button"
+                      className={`windows-bar-col${isBest ? ' is-best' : ''}${isUnavailable ? ' is-unavailable' : ''}${isZero ? ' is-zero' : ''}`}
+                      key={dep.departureUtc}
+                      title={`${dep.departureIstLabel} · ${t.windowsReducedLabel}: ${isUnavailable ? t.unknownLabel : formatKm(dep.reducedVisibilityM, language)} (1–5 km: ${formatKm(band1To5M, language)}, ${t.windowsLowerLabel}: ${formatKm(dep.lowerVisibilityM, language)})`}
+                      aria-label={`${dep.departureIstLabel}: ${isUnavailable ? t.unknownLabel : formatKm(dep.reducedVisibilityM, language)}`}
+                      onClick={() => onSelectTime?.(localVal)}
+                    >
+                      <span className="windows-bar-val tabular-num">
+                        {isUnavailable ? '—' : isZero ? '0' : `${Math.round(dep.reducedVisibilityM / 1000)}`}
+                      </span>
+                      <div className="windows-bar-track">
+                        {isUnavailable ? (
+                          <div className="windows-bar-unavailable" />
+                        ) : isZero ? (
+                          <div className="windows-bar-zero" />
+                        ) : (
+                          <div
+                            className="windows-bar-fill"
+                            style={{
+                              height: `${pct}%`,
+                              backgroundColor: BAND_COLORS[band],
+                            }}
+                          />
+                        )}
+                      </div>
+                      <span className="windows-bar-time tabular-num">
+                        {timeShort}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))
+        })()}
       </div>
     </section>
   )

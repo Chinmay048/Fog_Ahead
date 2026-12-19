@@ -244,8 +244,8 @@ function App() {
   return (
     <>
       <DitherFog
-        animate={!showResults && !reduceBgMotion}
-        opacity={showResults ? 0.12 : 0.28}
+        animate={!reduceBgMotion}
+        opacity={showResults ? 0.14 : 0.28}
       />
       <div className="app-shell">
       <header className="site-header">
@@ -520,13 +520,7 @@ function App() {
                       <div><dt>{t.totalDistance}</dt><dd className="tabular-num">{km(data.route.totalDistanceM)}</dd></div>
                       <div><dt>{t.departure}</dt><dd className="tabular-num">{formatIst(selected.departureUtc, language)}</dd></div>
                       <div><dt>{t.arrival}</dt><dd className="tabular-num">{formatIst(selected.arrivalUtc, language)}</dd></div>
-                      {data.requestId && <div><dt>Request ID</dt><dd className="tabular-num">{data.requestId}</dd></div>}
                     </dl>
-                    {data.limitations.length > 0 && (
-                      <ul className="details-limitations">
-                        {data.limitations.map((item) => <li key={item}>{item}</li>)}
-                      </ul>
-                    )}
                     <table className="band-table" aria-label={t.detailsTitle}>
                       <tbody>
                         {buildBandBreakdown(selected.totals.byBandM, selected.totals.totalM, language).map((row) => (

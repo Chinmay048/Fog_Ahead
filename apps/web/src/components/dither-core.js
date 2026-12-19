@@ -73,5 +73,5 @@ export function startDither(canvas, { color, cell, coverage, animate }) {
   size(); draw();
   if (animate && !reduced) raf = requestAnimationFrame(loop);
   addEventListener("resize", onResize);
-  return () => { cancelAnimationFrame(raf); removeEventListener("resize", onResize); };
+  return () => { cancelAnimationFrame(raf); clearTimeout(timer); removeEventListener("resize", onResize); };
 }
