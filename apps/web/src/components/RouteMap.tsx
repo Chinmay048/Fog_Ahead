@@ -3,8 +3,9 @@ import * as maplibregl from 'maplibre-gl'
 import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import type { AnalyzeResponse } from '@fogahead/contracts'
-import { BAND_COLORS, bandLabel, formatVisibility } from '../lib/bands'
+import type { AnalyzeResponse, SegmentBand } from '@fogahead/contracts'
+import { BAND_COLORS, SEGMENT_BANDS, bandLabel, formatVisibility } from '../lib/bands'
+import { bandPatternId, createDitherImageData, ditherDataUrl } from '../lib/dither'
 import { formatIst } from '../lib/format'
 import { copy, type Language } from '../i18n'
 import { findWorstFogPoint } from '../lib/worstFog'
@@ -57,30 +58,79 @@ export function RouteMap({ data, departureIndex, language, badgeLabel }: Props) 
       const assessments = data.departures[departureIndex].assessments
       const features = data.route.segments.map((segment) => {
         const assessment = assessments.find((item) => item.segmentId === segment.id)
-        return { type: 'Feature' as const, properties: { segmentId: segment.id, band: assessment?.band ?? 'unknown' }, geometry: segment.geometry }
+        const band: SegmentBand = assessment?.band ?? 'unknown'
+        return {
+          type: 'Feature' as const,
+          properties: {
+            segmentId: segment.id,
+            band,
+            pattern: bandPatternId(band),
+          },
+          geometry: segment.geometry,
+        }
       })
+
+      let patternsReady = true
+      try {
+        for (const band of SEGMENT_BANDS) {
+          const id = bandPatternId(band)
+          if (!map.hasImage(id)) {
+            map.addImage(id, createDitherImageData(band, 16, 16))
+          }
+        }
+      } catch {
+        patternsReady = false
+      }
+
       map.addSource('segments', { type: 'geojson', data: { type: 'FeatureCollection', features } })
+      if (patternsReady) {
+        map.addLayer({
+          id: 'segments',
+          type: 'line',
+          source: 'segments',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-width': 16,
+            'line-pattern': ['get', 'pattern'],
+          },
+        })
+      } else {
+        map.addLayer({
+          id: 'segments',
+          type: 'line',
+          source: 'segments',
+          paint: {
+            'line-width': 16,
+            'line-opacity': 0.55,
+            'line-color': ['match', ['get', 'band'], 'lt200', colors.lt200, 'm200_500', colors.m200_500, 'm500_1000', colors.m500_1000, 'm1000_5000', colors.m1000_5000, 'ge5000', colors.ge5000, colors.unknown],
+            'line-dasharray': ['case', ['==', ['get', 'band'], 'unknown'], ['literal', [2, 2]], ['literal', [1, 0]]],
+          },
+        })
+      }
       map.addLayer({
-        id: 'segments', type: 'line', source: 'segments',
+        id: 'segments-centerline',
+        type: 'line',
+        source: 'segments',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-width': 7,
-          'line-color': ['match', ['get', 'band'], 'lt200', colors.lt200, 'm200_500', colors.m200_500, 'm500_1000', colors.m500_1000, 'm1000_5000', colors.m1000_5000, 'ge5000', colors.ge5000, colors.unknown],
-          'line-dasharray': ['case', ['==', ['get', 'band'], 'unknown'], ['literal', [2, 2]], ['literal', [1, 0]]],
+          'line-width': 2,
+          'line-color': '#2DD4BF',
         },
       })
+
       map.on('mouseenter', 'segments', () => { map.getCanvas().style.cursor = 'pointer' })
       map.on('mouseleave', 'segments', () => { map.getCanvas().style.cursor = '' })
       map.on('click', 'segments', (e) => {
         const segId = e.features?.[0]?.properties?.segmentId
         if (typeof segId === 'string') setSelection({ key: selectionKey, segmentId: segId })
       })
-      const originMarker = new maplibregl.Marker({ color: '#174ea6' }).setLngLat(data.origin.position).setPopup(new maplibregl.Popup().setText(data.origin.name)).addTo(map)
+      const originMarker = new maplibregl.Marker({ color: '#2DD4BF' }).setLngLat(data.origin.position).setPopup(new maplibregl.Popup().setText(data.origin.name)).addTo(map)
       originMarker.getElement().setAttribute('aria-label', data.origin.name)
-      const destinationMarker = new maplibregl.Marker({ color: '#111827' }).setLngLat(data.destination.position).setPopup(new maplibregl.Popup().setText(data.destination.name)).addTo(map)
+      const destinationMarker = new maplibregl.Marker({ color: '#E6EDF2' }).setLngLat(data.destination.position).setPopup(new maplibregl.Popup().setText(data.destination.name)).addTo(map)
       destinationMarker.getElement().setAttribute('aria-label', data.destination.name)
       const worst = findWorstFogPoint(data, departureIndex)
       if (worst) {
-        const worstMarker = new maplibregl.Marker({ color: '#b42318' }).setLngLat(worst).setPopup(new maplibregl.Popup().setText(copy[language].worstFog)).addTo(map)
+        const worstMarker = new maplibregl.Marker({ color: '#F59E0B' }).setLngLat(worst).setPopup(new maplibregl.Popup().setText(copy[language].worstFog)).addTo(map)
         worstMarker.getElement().setAttribute('aria-label', copy[language].worstFog)
       }
       const bounds = new maplibregl.LngLatBounds()
@@ -103,7 +153,7 @@ export function RouteMap({ data, departureIndex, language, badgeLabel }: Props) 
         <div className="segment-info-bar" role="region" aria-live="polite" aria-label={language === 'hi' ? 'चयनित मार्ग खंड विवरण' : 'Selected route segment details'}>
           <div className="segment-info-head">
             <strong>
-              <i className="band-dot" style={{ backgroundColor: selectedAssessment.band === 'unknown' ? 'white' : colors[selectedAssessment.band] }} aria-hidden="true" />
+              <i className="band-dot" style={{ backgroundImage: `url("${ditherDataUrl(selectedAssessment.band)}")` }} aria-hidden="true" />
               {language === 'hi' ? `खंड #${selectedSegment.index + 1}` : `Segment #${selectedSegment.index + 1}`} · {bandLabel(selectedAssessment.band, language)}
             </strong>
             <button type="button" className="segment-info-close" aria-label={language === 'hi' ? 'बंद करें' : 'Close segment details'} onClick={() => setSelection(null)}>×</button>
@@ -135,15 +185,16 @@ function MapFallback({ data, departureIndex, language, onSelectSegment }: { data
       {data.route.segments.map((segment) => {
         const coords = segment.geometry.coordinates.map(project)
         const band = assessments.find((a) => a.segmentId === segment.id)?.band ?? 'unknown'
-        return <polyline key={segment.id} points={coords.map((p) => p.join(',')).join(' ')} fill="none" stroke={colors[band]} strokeWidth="8" strokeLinecap="round" strokeDasharray={band === 'unknown' ? '10 8' : undefined} style={{ cursor: 'pointer' }} onClick={() => onSelectSegment(segment.id)} />
+        return <polyline key={segment.id} points={coords.map((p) => p.join(',')).join(' ')} fill="none" stroke={band === 'unknown' ? '#F59E0B' : band === 'ge5000' ? '#2DD4BF' : '#E6EDF2'} strokeWidth="14" strokeOpacity={band === 'lt200' ? 0.9 : band === 'm200_500' ? 0.65 : band === 'm500_1000' ? 0.45 : band === 'm1000_5000' ? 0.25 : 0.3} strokeLinecap="round" strokeDasharray={band === 'unknown' ? '8 6' : undefined} style={{ cursor: 'pointer' }} onClick={() => onSelectSegment(segment.id)} />
       })}
-      <circle cx={project(data.origin.position)[0]} cy={project(data.origin.position)[1]} r="8" fill="#174ea6" />
-      <circle cx={project(data.destination.position)[0]} cy={project(data.destination.position)[1]} r="8" fill="#111827" />
+      <polyline points={points.map(project).map((p) => p.join(',')).join(' ')} fill="none" stroke="#2DD4BF" strokeWidth="2" />
+      <circle cx={project(data.origin.position)[0]} cy={project(data.origin.position)[1]} r="7" fill="#2DD4BF" />
+      <circle cx={project(data.destination.position)[0]} cy={project(data.destination.position)[1]} r="7" fill="#E6EDF2" />
       {(() => {
         const worst = findWorstFogPoint(data, departureIndex)
         if (!worst) return null
         const [x, y] = project(worst)
-        return <circle cx={x} cy={y} r="7" fill="#b42318" aria-label={copy[language].worstFog} />
+        return <circle cx={x} cy={y} r="7" fill="#F59E0B" aria-label={copy[language].worstFog} />
       })()}
     </svg>
   )

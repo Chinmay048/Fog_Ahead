@@ -8,7 +8,10 @@ import { locations, popularCorridors } from './config/locations'
 import { analyze, ApiRequestError, loadFixture } from './services/analyzeApi'
 import { VerdictCard } from './components/VerdictCard'
 import { TechnicalDetails } from './components/TechnicalDetails'
-import { BAND_COLORS, bandLabel, buildBandBreakdown, formatKm, verdictLabel } from './lib/bands'
+import { FogStrip } from './components/FogStrip'
+import { WindowsChart } from './components/WindowsChart'
+import { bandLabel, buildBandBreakdown, formatKm, verdictLabel } from './lib/bands'
+import { ditherDataUrl } from './lib/dither'
 import { shouldSuppressComparison, summarizeVisibilityContrast } from './lib/comparison'
 import { formatIst } from './lib/format'
 import { IST_OFFSET_MS, defaultDepartureLocals, departureValidation, istLocalToUtc, utcToIstLocal, type DepartureValidationCode } from './lib/departure'
@@ -195,6 +198,7 @@ function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
+        <div className="topbar-dither" style={{ backgroundImage: `url("${ditherDataUrl('m1000_5000', 2)}")` }} aria-hidden="true" />
         <a className="brand" href="#top" aria-label={t.homeAria}><span className="brand-mark">F</span>FogAhead</a>
         <button className="language" type="button" aria-label={language === 'en' ? t.viewHindi : t.viewEnglish} onClick={changeLanguage}>{language === 'en' ? 'हिन्दी' : 'English'}</button>
       </header>
@@ -247,6 +251,8 @@ function App() {
               <div className="route-notice" role="note">{t.approximateRouteNotice}</div>
             )}
             <VerdictCard data={data} departureIndex={0} language={language} />
+            <FogStrip data={data} departures={shownDepartures} language={language} onSelectDeparture={setSelectedDeparture} />
+            <WindowsChart data={data} dateIst={departureA.slice(0, 10)} language={language} />
             <div className="map-layout">
               <div className="map-column">
                 <h2 className="map-heading">{t.routeMap}</h2>
@@ -262,12 +268,20 @@ function App() {
                   />
                 </Suspense>
                 <div className="legend" aria-label={t.legend}>
-                  <span><i className="band lt200" /><b>{t.veryDenseFog}</b><small>{t.under200Secondary}</small></span>
-                  <span><i className="band m200" /><b>{t.denseFog}</b><small>{t.m200Secondary}</small></span>
-                  <span><i className="band m500" /><b>{t.moderateFog}</b><small>{t.m500Secondary}</small></span>
-                  <span><i className="band m1000" /><b>{t.lightHaze}</b><small>{t.m1000Secondary}</small></span>
-                  <span><i className="band ge5000" /><b>{t.clear}</b><small>{t.over5000Secondary}</small></span>
-                  {(selected?.totals.unknownM ?? 0) > 0 && <span><i className="band unknown" /><b>{t.noForecastData}</b></span>}
+                  {([
+                    ['lt200', t.veryDenseFog, t.under200Secondary],
+                    ['m200_500', t.denseFog, t.m200Secondary],
+                    ['m500_1000', t.moderateFog, t.m500Secondary],
+                    ['m1000_5000', t.lightHaze, t.m1000Secondary],
+                    ['ge5000', t.clear, t.over5000Secondary],
+                    ['unknown', t.noForecastData, t.unknown],
+                  ] as const).map(([band, label, sub]) => (
+                    <span key={band}>
+                      <i className={`band ${band}`} style={{ backgroundImage: `url("${ditherDataUrl(band)}")` }} />
+                      <b>{label}</b>
+                      <small className="mono-num">{sub} · {km(selected?.totals.byBandM[band] ?? 0)}</small>
+                    </span>
+                  ))}
                 </div>
               </div>
 
@@ -310,7 +324,7 @@ function App() {
                       <span className="below-text">{km((summary?.at1To5Km ?? 0) * 1000)} {t.at1To5} ({summary?.at1To5Pct ?? 0}%)</span>
                       <div className="band-bar" role="img" aria-label={`${i === 0 ? t.departureA : t.departureB}: ${t.bandBreakdown}`}>
                         {breakdown.filter((row) => row.pct > 0).map((row) => (
-                          <span key={row.band} className={`band-seg band-${row.band}`} style={{ width: `${row.pct}%`, backgroundColor: BAND_COLORS[row.band] }} title={`${bandLabel(row.band, language)}: ${row.kmText} (${row.pct}%)`} />
+                          <span key={row.band} className={`band-seg band-${row.band}`} style={{ width: `${row.pct}%`, backgroundImage: `url("${ditherDataUrl(row.band)}")` }} title={`${bandLabel(row.band, language)}: ${row.kmText} (${row.pct}%)`} />
                         ))}
                       </div>
                       <table className="band-table" aria-label={t.bandBreakdown}>
@@ -318,9 +332,9 @@ function App() {
                         <tbody>
                           {breakdown.map((row) => (
                             <tr key={row.band}>
-                              <td><i className={`band-dot band-${row.band}`} style={{ backgroundColor: row.band === 'unknown' ? 'white' : BAND_COLORS[row.band] }} aria-hidden="true" />{bandLabel(row.band, language)}</td>
-                              <td>{row.kmText}</td>
-                              <td>{row.pct}%</td>
+                              <td><i className={`band-dot band-${row.band}`} style={{ backgroundImage: `url("${ditherDataUrl(row.band)}")` }} aria-hidden="true" />{bandLabel(row.band, language)}</td>
+                              <td className="mono-num">{row.kmText}</td>
+                              <td className="mono-num">{row.pct}%</td>
                             </tr>
                           ))}
                         </tbody>
