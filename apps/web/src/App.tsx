@@ -8,6 +8,7 @@ import { LocationCombobox } from './components/LocationCombobox'
 import { localizePlaceName, locations, popularCorridors } from './config/locations'
 import { analyze, ApiRequestError, loadFixture } from './services/analyzeApi'
 import { VerdictCard } from './components/VerdictCard'
+import { AlertSignup } from './components/AlertSignup'
 import { FogStrip } from './components/FogStrip'
 import { WindowsChart } from './components/WindowsChart'
 import DitherFog from './components/DitherFog.jsx'
@@ -497,6 +498,10 @@ function App() {
                   isCompare={showCompareResults}
                   language={language}
                 />
+
+                {selected && (
+                  <AlertSignup data={data} departureIso={selected.departureUtc} />
+                )}
 
                 <hr className="section-rule" />
 

@@ -43,3 +43,5 @@
 | Antigravity (Gemini Hydrogen) | Apply Winter Dawn design system tokens, hero copy and dither palette, journey planner labels, peach advisory surface, and 60/40 map-breakdown layout | 2026-12-19 |
 - Antigravity | Replaced `/{proxy+}` catch-all in `infra/template.yaml` with explicit HTTP API routes, updated `apps/api/scripts/soak.ps1` with `-WindowsEndpoint`, and updated `README.md` and `docs/STATUS.md` | 2026-12-19
 - Antigravity | Added India-restricted Amazon Location Places v2 (`@aws-sdk/client-geo-places`) `GET /v1/places` endpoint, optional `originPoint`/`destinationPoint` contracts & validation, IAM/API route in `infra/template.yaml`, debounced combobox autocomplete, and unit tests | 2026-12-19
+- Antigravity (Gemini Helium) | Switched `placeSearch.ts` and `infra/template.yaml` IAM to `geo-places:SearchText` scoped to `${AWS::Region}`, updated `placeSearch.test.ts` and `smoke.ps1` (native 404 + `/v1/places?q=Meerut` check) | 2026-12-20
+- Antigravity (Gemini Helium) | Implement DynamoDB `FogAlertsTable`, SNS `FogAlertsTopic`, EventBridge `AlertCheckerFunction`, `POST /v1/alerts`, unit tests, and web `AlertSignup` form | 2026-12-20

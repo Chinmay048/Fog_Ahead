@@ -32,6 +32,7 @@ import {
 } from "./weatherCache.js";
 import { searchIndiaPlaces, validatePlacesQuery } from "./placeSearch.js";
 import { buildWindowsSummary, validateWindowsRequest } from "./windows.js";
+import { createFogAlert, validateCreateAlertRequest, type CreateFogAlertDeps } from "./alerts.js";
 
 export const FIXED_LIMITATIONS: string[] = [
   "Forecast visibility is model output, not observed road visibility.",
@@ -75,6 +76,7 @@ export interface HandlerDeps {
   fetchWeatherFn?: typeof fetchOpenMeteoForecast;
   weatherCache?: WeatherCacheClient | null;
   searchPlacesFn?: typeof searchIndiaPlaces;
+  createFogAlertDeps?: CreateFogAlertDeps;
   loadFixtureFn?: (mode: "synthetic" | "recorded") => AnalyzeResponse | null;
   logFn?: (line: string) => void;
 }
@@ -294,6 +296,43 @@ export function createHandler(deps: HandlerDeps = {}) {
         };
         statusCode = 200;
         return jsonResponse(200, payload);
+      }
+
+      if (rawPath === "/v1/alerts") {
+        if (method !== "POST") {
+          statusCode = 405;
+          errorCode = "INVALID_REQUEST";
+          return jsonResponse(
+            405,
+            buildErrorBody(requestId, "INVALID_REQUEST", `Method ${method || "UNKNOWN"} not allowed on /v1/alerts.`)
+          );
+        }
+        let alertRawBody: unknown = null;
+        try {
+          const text =
+            typeof ev.body === "string"
+              ? ev.isBase64Encoded
+                ? Buffer.from(ev.body, "base64").toString("utf8")
+                : ev.body
+              : "";
+          alertRawBody = text ? JSON.parse(text) : null;
+        } catch {
+          statusCode = 400;
+          errorCode = "INVALID_REQUEST";
+          return jsonResponse(400, buildErrorBody(requestId, "INVALID_REQUEST", "Invalid JSON body."));
+        }
+        const validated = validateCreateAlertRequest(alertRawBody, nowMsFn());
+        if (!validated.ok) {
+          statusCode = errorHttpStatus(validated.code);
+          errorCode = validated.code;
+          return jsonResponse(statusCode, buildErrorBody(requestId, validated.code, validated.message));
+        }
+        const created = await createFogAlert(validated.value, {
+          nowMs: nowMsFn(),
+          ...deps.createFogAlertDeps,
+        });
+        statusCode = 201;
+        return jsonResponse(201, created);
       }
 
       if (rawPath !== "/v1/analyze" && rawPath !== "/v1/windows") {

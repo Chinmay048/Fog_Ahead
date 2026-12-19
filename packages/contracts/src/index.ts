@@ -206,3 +206,19 @@ export interface WindowsResponse {
   limitations: string[];
   timing: { totalMs: number; routingMs: number | null; forecastMs: number | null; engineMs: number };
 }
+
+export interface CreateAlertRequest {
+  email: string;
+  originId?: string;
+  destinationId?: string;
+  originPoint?: PlacePoint;
+  destinationPoint?: PlacePoint;
+  departureIso: IsoUtc;
+  thresholdKm?: number;                   // default 20
+}
+
+export interface CreateAlertResponse {
+  alertId: string;
+  status: "pending_confirmation";
+  expiresAt: IsoUtc;
+}
