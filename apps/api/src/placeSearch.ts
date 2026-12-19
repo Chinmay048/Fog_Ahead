@@ -1,5 +1,6 @@
-import { GeoPlacesClient, SuggestCommand, type SuggestResponse } from "@aws-sdk/client-geo-places";
+import { GeoPlacesClient, SearchTextCommand, type SearchTextResponse } from "@aws-sdk/client-geo-places";
 import type { PlaceSuggestion } from "@fogahead/contracts";
+import { PLACES } from "./places.js";
 
 export const PLACES_MIN_QUERY_LEN = 2;
 export const PLACES_MAX_QUERY_LEN = 80;
@@ -25,7 +26,7 @@ export function isWithinIndiaBbox(lat: number, lon: number): boolean {
 }
 
 export type PlaceSearchClientLike = {
-  send(command: SuggestCommand): Promise<SuggestResponse>;
+  send(command: SearchTextCommand): Promise<SearchTextResponse>;
 };
 
 let defaultClient: GeoPlacesClient | null = null;
@@ -36,6 +37,20 @@ function getDefaultClient(): GeoPlacesClient {
     defaultClient = new GeoPlacesClient({ region });
   }
   return defaultClient;
+}
+
+export function fallbackCuratedPlaces(query: string): PlaceSuggestion[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  return Object.values(PLACES)
+    .filter((p) => p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q))
+    .slice(0, PLACES_MAX_RESULTS)
+    .map((p) => ({
+      placeId: p.id,
+      label: p.name,
+      lat: p.position[1],
+      lon: p.position[0],
+    }));
 }
 
 export function validatePlacesQuery(
@@ -58,37 +73,43 @@ export function validatePlacesQuery(
 }
 
 /**
- * Search Indian places using Amazon Location Service Places v2 (Suggest).
+ * Search Indian places using Amazon Location Service Places v2 (SearchText).
+ * Falls back to curated landmarks in places.ts if the provider returns 0 results or errors.
  * Responses are NEVER cached in DynamoDB (weather-only caching rule).
  */
 export async function searchIndiaPlaces(
   query: string,
   deps: { client?: PlaceSearchClientLike } = {}
 ): Promise<PlaceSuggestion[]> {
-  const client = deps.client ?? getDefaultClient();
-  const cmd = new SuggestCommand({
-    QueryText: query,
-    MaxResults: PLACES_MAX_RESULTS,
-    BiasPosition: INDIA_BIAS_POSITION,
-    Filter: {
-      IncludeCountries: ["IND"],
-    },
-  });
+  try {
+    const client = deps.client ?? getDefaultClient();
+    const cmd = new SearchTextCommand({
+      QueryText: query,
+      MaxResults: PLACES_MAX_RESULTS,
+      BiasPosition: INDIA_BIAS_POSITION,
+      Filter: {
+        IncludeCountries: ["IND"],
+      },
+    });
 
-  const resp = await client.send(cmd);
-  const items = resp.ResultItems ?? [];
-  const suggestions: PlaceSuggestion[] = [];
+    const resp = await client.send(cmd);
+    const items = resp.ResultItems ?? [];
+    const suggestions: PlaceSuggestion[] = [];
 
-  for (const item of items) {
-    const place = item.Place;
-    const pos = place?.Position;
-    const placeId = place?.PlaceId;
-    const label = item.Title?.trim();
-    if (!placeId || !label || !pos || pos.length < 2) continue;
-    const [lon, lat] = pos;
-    if (!isWithinIndiaBbox(lat, lon)) continue;
-    suggestions.push({ placeId, label, lat, lon });
+    for (const item of items) {
+      const pos = item.Position;
+      const placeId = item.PlaceId;
+      const label = item.Title?.trim();
+      if (!placeId || !label || !pos || pos.length < 2) continue;
+      const [lon, lat] = pos;
+      if (!isWithinIndiaBbox(lat, lon)) continue;
+      suggestions.push({ placeId, label, lat, lon });
+    }
+
+    if (suggestions.length > 0) return suggestions;
+  } catch {
+    // Fall through to curated landmark fallback so a valid query never returns 500
   }
 
-  return suggestions;
+  return fallbackCuratedPlaces(query);
 }

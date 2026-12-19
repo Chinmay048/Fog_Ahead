@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createHandler } from "../src/handler.js";
 import { isWithinIndiaBbox, searchIndiaPlaces, validatePlacesQuery } from "../src/placeSearch.js";
@@ -25,11 +27,13 @@ describe("placeSearch", () => {
       ResultItems: [
         {
           Title: "Mathura, Uttar Pradesh, India",
-          Place: { PlaceId: "p-mathura", Position: [77.6737, 27.4924] },
+          PlaceId: "p-mathura",
+          Position: [77.6737, 27.4924],
         },
         {
           Title: "Outside India Filtered",
-          Place: { PlaceId: "p-london", Position: [-0.1276, 51.5072] },
+          PlaceId: "p-london",
+          Position: [-0.1276, 51.5072],
         },
       ],
     });
@@ -47,6 +51,20 @@ describe("placeSearch", () => {
         lon: 77.6737,
       },
     ]);
+  });
+
+  it("falls back to curated landmarks when SearchText returns empty results", async () => {
+    const send = vi.fn().mockResolvedValue({ ResultItems: [] });
+    const results = await searchIndiaPlaces("lucknow", { client: { send } });
+    expect(results.length).toBeGreaterThanOrEqual(1);
+    expect(results[0].placeId).toBe("lucknow-charbagh");
+  });
+
+  it("falls back to curated landmarks when SearchText throws an error", async () => {
+    const send = vi.fn().mockRejectedValue(new Error("AccessDeniedException"));
+    const results = await searchIndiaPlaces("jaipur", { client: { send } });
+    expect(results.length).toBeGreaterThanOrEqual(1);
+    expect(results[0].placeId).toBe("jaipur-sindhi-camp");
   });
 
   it("returns 400 on short or empty GET /v1/places?q=", async () => {
@@ -130,5 +148,21 @@ describe("placeSearch", () => {
     });
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body).error.message).toContain("600 km");
+  });
+
+  it("allows every geo-places command used in placeSearch.ts in infra/template.yaml IAM", () => {
+    const src = readFileSync(resolve(process.cwd(), "apps/api/src/placeSearch.ts"), "utf8");
+    const tpl = readFileSync(resolve(process.cwd(), "infra/template.yaml"), "utf8");
+    const importMatch = src.match(/import\s+\{([^}]+)\}\s+from\s+"@aws-sdk\/client-geo-places"/);
+    expect(importMatch).not.toBeNull();
+    const commands = importMatch![1]
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => /^[A-Z]\w+Command$/.test(s))
+      .map((s) => `geo-places:${s.replace(/Command$/, "")}`);
+    expect(commands.length).toBeGreaterThan(0);
+    for (const action of commands) {
+      expect(tpl).toContain(`- ${action}`);
+    }
   });
 });

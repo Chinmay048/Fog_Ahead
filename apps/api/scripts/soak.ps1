@@ -1,4 +1,4 @@
-﻿param(
+param(
   [string]$Endpoint = "https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com/v1/analyze",
   [string]$WindowsEndpoint = "https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com/v1/windows",
   [int]$SequentialCount = 30,
@@ -8,8 +8,12 @@
 )
 
 $ErrorActionPreference = "Continue"
-$body = '{"schemaVersion":"1.0","originId":"delhi-kashmere-gate","destinationId":"agra-fort","departures":["2026-12-20T01:00:00Z","2026-12-20T04:30:00Z"],"dataMode":"live"}'
-$windowsBody = '{"schemaVersion":"1.0","originId":"delhi-kashmere-gate","destinationId":"agra-fort","date":"2026-12-20","startHour":5,"endHour":10,"stepMin":60}'
+$istOffset = [TimeSpan]::FromMinutes(330)
+$nowIst = [DateTimeOffset]::UtcNow.ToOffset($istOffset)
+$targetIst = if ($nowIst.Hour -ge 12) { $nowIst.AddDays(1) } else { $nowIst }
+$dateIst = $targetIst.ToString("yyyy-MM-dd")
+$body = '{"schemaVersion":"1.0","originId":"delhi-kashmere-gate","destinationId":"agra-fort","departures":["' + $dateIst + 'T01:00:00Z","' + $dateIst + 'T04:30:00Z"],"dataMode":"live"}'
+$windowsBody = '{"schemaVersion":"1.0","originId":"delhi-kashmere-gate","destinationId":"agra-fort","dateIst":"' + $dateIst + '","fromHourIst":5,"toHourIst":10,"stepMinutes":60}'
 
 function Redact-Text([string]$s) {
   if (-not $s) { return $s }
@@ -28,22 +32,29 @@ function Invoke-Probe([string]$phase, [int]$n, [string]$url = $Endpoint, [string
   $sw = [System.Diagnostics.Stopwatch]::StartNew()
   $status = 0
   $err = ""
+  $content = ""
   try {
     $resp = Invoke-WebRequest -Uri $url -Method POST -ContentType "application/json" -Body $payload -UseBasicParsing -TimeoutSec 30
     $status = [int]$resp.StatusCode
+    $content = [string]$resp.Content
   } catch {
     if ($_.Exception.Response) {
       $status = [int]$_.Exception.Response.StatusCode
+      try {
+        $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+        $content = $reader.ReadToEnd()
+      } catch {}
     }
     $err = Redact-Text ($_.Exception.Message)
   }
   $sw.Stop()
   [PSCustomObject]@{
-    Phase  = $phase
-    Index  = $n
-    Status = $status
-    Ms     = [int]$sw.ElapsedMilliseconds
-    Error  = $err
+    Phase   = $phase
+    Index   = $n
+    Status  = $status
+    Ms      = [int]$sw.ElapsedMilliseconds
+    Error   = $err
+    Content = $content
   }
 }
 
@@ -55,7 +66,16 @@ for ($i = 1; $i -le $SequentialCount; $i++) {
 
 $winResults = @()
 if ($WindowsEndpoint) {
-  $winResults += Invoke-Probe -phase "windows" -n 1 -url $WindowsEndpoint -payload $windowsBody
+  $wr = Invoke-Probe -phase "windows" -n 1 -url $WindowsEndpoint -payload $windowsBody
+  Write-Host "POST /v1/windows response (status=$($wr.Status)): $(Redact-Text $wr.Content)"
+  if ($wr.Status -ne 200) {
+    throw "POST /v1/windows returned $($wr.Status): $(Redact-Text $wr.Content)"
+  }
+  $wJson = $wr.Content | ConvertFrom-Json
+  if (-not $wJson.recommendation -or -not $wJson.recommendation.status) {
+    throw "POST /v1/windows returned empty recommendation"
+  }
+  $winResults += $wr
 }
 
 $burstJobs = @()
