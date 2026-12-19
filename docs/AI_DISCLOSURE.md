@@ -11,6 +11,9 @@
 | Antigravity (Gemini 4 Hydrogen) | Log decisions & data quality, audit API/engine tests, add SAM $default route and deployed smoke suite | 2026-12-17 |
 | Copilot SDK in VS Code | Repository inspection, frontend implementation, builds/tests, and browser visual verification | 2026-12-17 |
 | Copilot SDK in VS Code | Dashboard polish: map prominence, full language toggle, responsive/accessibility, fixture comparison tests | 2026-12-17 |
+| Copilot SDK in VS Code | Repository inspection and frontend engineering audit | 2026-12-17 |
+| Copilot SDK in VS Code | Independent code review and fix verification | 2026-12-17 |
+| Copilot SDK in VS Code | Frontend QA API tests and browser verification | 2026-12-17 |
 | Gemini (chat) | Diagnosed Lambda ImportModuleError, workspace esbuild bundling, AllowedOrigins CORS list, smoke.ps1 PS 7 fix, and deploy evidence | 2026-12-18 |
 | Claude | Planning, prompt writing, and review of this project | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Add amplify.yml for AWS Amplify Hosting monorepo build and verify web build | 2026-12-18 |
@@ -18,6 +21,15 @@
 | Antigravity (Gemini 4 Hydrogen) | Fix web lint/title/synthetic labels/DISTANCE_DISCREPANCY copy, add PowerShell 7 guard to smoke.ps1, write CREDITS/CONTRIBUTIONS/handoff docs, update README/STATUS, run full verification | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Clarify ETA badge, add About this forecast disclosure, enable MapLibre attributionControl, gitignore amplify.jsonc, update README, push and verify Amplify | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Add 6-band breakdown table/bar, interactive map segment details, web unit tests, and sync PROVIDERS/DECISIONS/DATA_QUALITY docs | 2026-12-18 |
+| Copilot SDK in VS Code | Repository inspection and frontend refactor planning | 2026-12-18 |
+| Copilot SDK in VS Code | Stage (1,3,4) frontend refactor: i18n foundation, single/compare mode toggle, presets, demo gating | 2026-12-18 |
+| Copilot SDK in VS Code | Stage 2 frontend refactor: verdict card, single-mode result cleanup, largest-remainder rounding, technical details and footer | 2026-12-18 |
+| Copilot SDK in VS Code | Stage 1 gap fixes and stage 3 combobox/form: plain-language bands, verdict wording, lazy map, i18n map text, locations and forecast-window validation | 2026-12-18 |
+| Copilot SDK in VS Code | Frontend gap fixes: combobox wiring, dynamic departure defaults, safety-copy audit, route notices, API error handling, and restricted sample assets | 2026-12-18 |
+| Copilot SDK in VS Code | Combobox remount/sync fix, forecast verdict wording, typed API errors, IST verification, and config-root asset output fixes | 2026-12-18 |
+| Copilot SDK in VS Code | Monorepo clean-checkout build fixes and Amplify configuration for FogAhead web | 2026-12-18 |
+| Cursor Grok 4.6 | Frontend audit fixes: Single-mode B leakage, share/URL state, map/mobile UX, i18n, amplify.yml and repo hygiene | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Highlight 1 to 5 km reduced-visibility contrast in comparison helper, UI (EN + HI), and unit tests | 2026-12-19 |
 | Antigravity (Gemini Helium) | Release hygiene check (clean-clone + secrets scan + repo-clock), API soak test, live Amplify bundle check + Vite build guard, recorded fixture policy docs, CREDITS.md, and handoff SHA updates | 2026-12-19 |
 | Antigravity (Gemini Helium) | T3 recorded scenario capture, badge, and test (`0eb4893`); T13 final release hygiene check on `main` | 2026-12-19 |
+| Antigravity (Gemini Hydrogen) | T1 merge of feat/m2-web into main preserving T2/T3/T4 fixes and Member 2 web features | 2026-12-19 |

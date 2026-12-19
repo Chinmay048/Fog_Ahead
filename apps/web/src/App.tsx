@@ -1,166 +1,311 @@
-import { useState } from 'react'
-import type { AnalyzeResponse, Place } from '@fogahead/contracts'
-import { analyze, loadFixture } from './services/analyzeApi'
-import { RouteMap } from './components/RouteMap'
-import { defaultIstDepartures, formatIst, istInputToUtcIso, utcIsoToIstInput } from './lib/format'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import type { AnalyzeResponse } from '@fogahead/contracts'
+import { copy, type Language } from './i18n'
+import { ModeToggle, type AppMode } from './components/ModeToggle'
+import { TimePresets } from './components/TimePresets'
+import { LocationCombobox } from './components/LocationCombobox'
+import { locations, popularCorridors } from './config/locations'
+import { analyze, ApiRequestError, loadFixture } from './services/analyzeApi'
+import { VerdictCard } from './components/VerdictCard'
+import { TechnicalDetails } from './components/TechnicalDetails'
+import { BAND_COLORS, bandLabel, buildBandBreakdown, formatKm, verdictLabel } from './lib/bands'
 import { shouldSuppressComparison, summarizeVisibilityContrast } from './lib/comparison'
-import { BAND_COLORS, bandLabel, buildBandBreakdown, formatKm, verdictLabel, warningText, type Language } from './lib/bands'
+import { formatIst } from './lib/format'
+import { IST_OFFSET_MS, defaultDepartureLocals, departureValidation, istLocalToUtc, utcToIstLocal, type DepartureValidationCode } from './lib/departure'
+import { roundBandKilometres } from './lib/rounding'
+import { canShowCompareResults, parseAppSearch, serializeAppSearch, shareOrCopy, visibleDepartures } from './lib/urlState'
 import './App.css'
+
+const RouteMap = lazy(async () => {
+  const module = await import('./components/RouteMap')
+  return { default: module.RouteMap }
+})
 
 type LoadState = 'empty' | 'loading' | 'ready' | 'error'
 
-const copy = {
-  en: {
-    homeAria: 'FogAhead home', title: 'Compare departure times',
-    subtitle: 'See forecast visibility along your route before you leave.',
-    from: 'From', to: 'To', departureA: 'Departure A', departureB: 'Departure B',
-    analyze: 'Check conditions', samples: 'Try a sample scenario',
-    mock: 'Synthetic illustration (complete)', partial: 'Synthetic illustration (partial)',
-    loading: 'Checking forecast coverage…', noData: 'Choose a route and departure times',
-    noDataHelp: 'Live analysis needs the API. Sample scenarios use the repository fixtures and require your action.',
-    forecast: 'Forecast visibility', synthetic: 'Synthetic illustration', recorded: 'Recorded scenario, captured', liveNotice: 'Not live data',
-    lower: 'Lower forecast exposure', coverage: 'Forecast coverage', unknown: 'Unknown',
-    arrival: 'Approx. arrival', comparison: 'Departure comparison',
-    suppress: 'Comparison not shown', suppressHelp: 'There is not enough known forecast coverage to compare departures.',
-    forecastNotice: 'These are forecast visibility values, not actual road observations.',
-    etaNotice: 'Arrival times are approximated.', unable: 'Unable to show analysis',
-    openComplete: 'Open complete sample', dataSource: 'Data source & freshness',
-    provider: 'Provider', routeSource: 'Route source', routeBadge: 'Fallback / approx. ETA', etaBadge: 'Approx. ETA', warnings: 'Warnings', limitationsTitle: 'About this forecast', fetched: 'Fetched', window: 'Coverage window', notSupplied: 'Not supplied',
-    below: 'below 1 km visibility', at1To5: 'at 1 to 5 km visibility', noDenseFogDiff: 'Dense fog (below 1 km): no difference forecast', routeMap: 'Route visibility map', legend: 'Map legend',
-    under200: 'Under 200 m', m200: '200–500 m', m500: '500–1,000 m', m1000: '1–5 km', over5000: '5 km or more',
-    recommended: 'Lower forecast exposure', unknownsAreNotGood: 'Unknown areas are not known to be safe.',
-    bandBreakdown: 'Visibility band breakdown', bandHeader: 'Band', distanceHeader: 'Distance', shareHeader: 'Share',
-  },
-  hi: {
-    homeAria: 'FogAhead मुखपृष्ठ', title: 'प्रस्थान समय की तुलना करें',
-    subtitle: 'रवाना होने से पहले रास्ते की अनुमानित दृश्यता देखें।',
-    from: 'कहाँ से', to: 'कहाँ तक', departureA: 'प्रस्थान A', departureB: 'प्रस्थान B',
-    analyze: 'स्थिति देखें', samples: 'नमूना परिदृश्य',
-    mock: 'कृत्रिम उदाहरण (पूर्ण)', partial: 'कृत्रिम उदाहरण (आंशिक)',
-    loading: 'पूर्वानुमान उपलब्धता जांच रहे हैं…', noData: 'मार्ग और प्रस्थान समय चुनें',
-    noDataHelp: 'लाइव विश्लेषण के लिए API चाहिए। नमूने आपके स्पष्ट कार्रवाई से चलेंगे।',
-    forecast: 'पूर्वानुमान दृश्यता', synthetic: 'कृत्रिम उदाहरण', recorded: 'रिकॉर्ड किया गया परिदृश्य, कैप्चर समय', liveNotice: 'लाइव डेटा नहीं',
-    lower: 'कम पूर्वानुमान जोखिम', coverage: 'पूर्वानुमान उपलब्धता', unknown: 'अज्ञात',
-    arrival: 'अनुमानित आगमन', comparison: 'प्रस्थान तुलना',
-    suppress: 'तुलना नहीं दिखाई गई', suppressHelp: 'तुलना के लिए पर्याप्त पूर्वानुमान उपलब्ध नहीं है।',
-    forecastNotice: 'ये पूर्वानुमान दृश्यता हैं, सड़क पर वास्तविक स्थिति नहीं।',
-    etaNotice: 'आगमन समय अनुमानित है।', unable: 'विश्लेषण नहीं दिखाया जा सका',
-    openComplete: 'पूर्ण नमूना खोलें', dataSource: 'डेटा स्रोत और ताज़गी',
-    provider: 'प्रदाता', routeSource: 'मार्ग स्रोत', routeBadge: 'फ़ॉलबैक / अनुमानित ETA', etaBadge: 'अनुमानित ETA', warnings: 'चेतावनियाँ', limitationsTitle: 'इस पूर्वानुमान के बारे में', fetched: 'प्राप्त समय', window: 'उपलब्धता अवधि', notSupplied: 'उपलब्ध नहीं',
-    below: '1 किलोमीटर से कम दृश्यता', at1To5: '1 से 5 किमी दृश्यता में', noDenseFogDiff: 'घना कोहरा (1 किमी से कम): कोई अंतर अनुमानित नहीं', routeMap: 'मार्ग दृश्यता मानचित्र', legend: 'मानचित्र संकेत',
-    under200: '200 मीटर से कम', m200: '200–500 मीटर', m500: '500–1,000 मीटर', m1000: '1–5 किमी', over5000: '5 किमी या अधिक',
-    recommended: 'कम पूर्वानुमान जोखिम', unknownsAreNotGood: 'अज्ञात क्षेत्र सुरक्षित होने के रूप में नहीं माने जाते।',
-    bandBreakdown: 'दृश्यता श्रेणी विवरण', bandHeader: 'श्रेणी', distanceHeader: 'दूरी', shareHeader: 'हिस्सा',
-  },
+const placeIds = locations.map((place) => place.id)
+
+function readInitialState() {
+  const [defaultA, defaultB] = defaultDepartureLocals()
+  const visited = Boolean(localStorage.getItem('fogahead-visited'))
+  if (!visited) localStorage.setItem('fogahead-visited', '1')
+  const storedLang = localStorage.getItem('fogahead-lang') === 'hi' ? 'hi' : 'en'
+  const storedMode = localStorage.getItem('fogahead-mode') === 'compare' ? 'compare' : 'single'
+  return parseAppSearch(window.location.search, placeIds, {
+    mode: visited ? storedMode : 'single',
+    origin: locations[0].id,
+    dest: locations[1].id,
+    time: defaultA,
+    timeB: defaultB,
+    lang: storedLang,
+  })
 }
 
-const places: Place[] = [
-  { id: 'delhi-kashmere-gate', name: 'Delhi (Kashmere Gate)', position: [77.228, 28.667] },
-  { id: 'agra-fort', name: 'Agra Fort', position: [78.021, 27.18] },
-]
-
 function App() {
-  const [language, setLanguage] = useState<Language>('en')
-  const [origin, setOrigin] = useState(places[0].id)
-  const [destination, setDestination] = useState(places[1].id)
-  const [[defaultDepA, defaultDepB]] = useState(() => defaultIstDepartures())
-  const [departureA, setDepartureA] = useState(defaultDepA)
-  const [departureB, setDepartureB] = useState(defaultDepB)
+  const initial = readInitialState()
+  const [language, setLanguage] = useState<Language>(initial.lang)
+  const [mode, setMode] = useState<AppMode>(initial.mode)
+  const [origin, setOrigin] = useState(initial.origin)
+  const [destination, setDestination] = useState(initial.dest)
+  const [departureA, setDepartureA] = useState(initial.time)
+  const [departureB, setDepartureB] = useState(initial.timeB)
   const [data, setData] = useState<AnalyzeResponse | null>(null)
+  const [resultMode, setResultMode] = useState<AppMode | null>(null)
   const [state, setState] = useState<LoadState>('empty')
   const [error, setError] = useState('')
   const [selectedDeparture, setSelectedDeparture] = useState(0)
+  const [forecastWindow, setForecastWindow] = useState<{ from: string; to: string } | null>(null)
+  const [shareStatus, setShareStatus] = useState<'idle' | 'copied'>('idle')
   const t = copy[language]
+  const demoEnabled = new URLSearchParams(window.location.search).get('demo') === '1' || import.meta.env.VITE_ENABLE_DEMO === 'true'
+  const showCompareResults = canShowCompareResults(mode, resultMode)
+  const shownDepartures = data ? visibleDepartures(data.departures, mode, resultMode) : []
+  const showResults = state === 'ready' && data && (mode === 'single' || showCompareResults)
+
+  useEffect(() => {
+    localStorage.setItem('fogahead-lang', language)
+    document.documentElement.lang = language
+    document.title = t.pageTitle
+    const description = document.querySelector('meta[name="description"]')
+    if (description) description.setAttribute('content', t.pageDescription)
+  }, [language, t.pageDescription, t.pageTitle])
+
+  useEffect(() => {
+    const next = serializeAppSearch({
+      demo: demoEnabled,
+      mode,
+      origin,
+      dest: destination,
+      time: departureA,
+      timeB: departureB,
+      lang: language,
+    })
+    if (`${window.location.pathname}${window.location.search}` !== `${window.location.pathname}${next}`) {
+      window.history.replaceState(null, '', `${window.location.pathname}${next}`)
+    }
+  }, [demoEnabled, departureA, departureB, destination, language, mode, origin])
+
+  const changeMode = (nextMode: AppMode) => {
+    setMode(nextMode)
+    localStorage.setItem('fogahead-mode', nextMode)
+    setSelectedDeparture(0)
+  }
+
+  const changeLanguage = () => {
+    setLanguage((current) => (current === 'en' ? 'hi' : 'en'))
+  }
+
+  const applyPreset = (preset: 'now' | 'in-one-hour' | 'tomorrow-6') => {
+    const now = new Date()
+    let target = now
+    if (preset === 'in-one-hour') target = new Date(now.getTime() + 60 * 60 * 1000)
+    if (preset === 'tomorrow-6') {
+      const istTomorrow = new Date(now.getTime() + IST_OFFSET_MS)
+      istTomorrow.setUTCHours(6, 0, 0, 0)
+      istTomorrow.setUTCDate(istTomorrow.getUTCDate() + 1)
+      target = new Date(istTomorrow.getTime() - IST_OFFSET_MS)
+    }
+    setDepartureA(utcToIstLocal(target.toISOString()))
+  }
+
+  const validationMessage = (code: DepartureValidationCode | null) => {
+    if (!code) return ''
+    if (code === 'invalid') return t.invalidDeparture
+    if (code === 'identical') return t.identicalDepartures
+    if (code === 'too_past') return t.departureTooPast
+    return t.departureTooFuture
+  }
 
   const run = async (fixture?: 'mock' | 'partial') => {
+    if (!fixture) {
+      const validation = mode === 'compare'
+        ? departureValidation(departureA, departureB)
+        : istLocalToUtc(departureA) ? null : 'invalid'
+      if (validation) {
+        setError(validationMessage(validation))
+        setState('error')
+        return
+      }
+    }
     setState('loading')
     setError('')
     try {
-      const result = fixture ? await loadFixture(fixture) : await analyze({
-        schemaVersion: '1.0', originId: origin, destinationId: destination,
-        departures: [departureA, departureB],
-      })
+      let result: AnalyzeResponse
+      if (fixture) {
+        result = await loadFixture(fixture)
+      } else {
+        const a = istLocalToUtc(departureA)!
+        const b = mode === 'compare' ? istLocalToUtc(departureB)! : new Date(Date.parse(a) + 60 * 60 * 1000).toISOString()
+        result = await analyze({
+          schemaVersion: '1.0', originId: origin, destinationId: destination,
+          departures: [a, b],
+        })
+      }
       setData(result)
+      setResultMode(mode)
+      setForecastWindow({
+        from: result.forecast.validFromUtc ? utcToIstLocal(result.forecast.validFromUtc) : '',
+        to: result.forecast.validToUtc ? utcToIstLocal(result.forecast.validToUtc) : '',
+      })
       setState('ready')
       setSelectedDeparture(0)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : (language === 'hi' ? 'विश्लेषण लोड नहीं हो सका।' : 'Unable to load analysis.'))
+      const code = reason instanceof ApiRequestError ? reason.code : 'server'
+      const messages = {
+        timeout: t.apiTimeout, network: t.apiNetwork, not_configured: t.apiNotConfigured, server: t.apiServer, invalid_response: t.apiInvalidResponse,
+      }
+      setError(messages[code])
       setState('error')
     }
   }
 
-  const selected = data?.departures[selectedDeparture]
+  const shareResults = async () => {
+    const url = `${window.location.origin}${window.location.pathname}${serializeAppSearch({
+      demo: demoEnabled,
+      mode,
+      origin,
+      dest: destination,
+      time: departureA,
+      timeB: departureB,
+      lang: language,
+    })}`
+    try {
+      const outcome = await shareOrCopy(url, t.pageTitle, t.shareText)
+      if (outcome === 'copied') {
+        setShareStatus('copied')
+        window.setTimeout(() => setShareStatus('idle'), 2000)
+      }
+    } catch {
+      /* user cancelled share */
+    }
+  }
+
+  const selected = shownDepartures[selectedDeparture]
   const suppressed = data ? shouldSuppressComparison(data) : false
   const visibilityContrast = data ? summarizeVisibilityContrast(data, language) : null
   const km = (metres: number) => formatKm(metres, language)
-  const limitations = language === 'hi'
-    ? ['पूर्वानुमान दृश्यता मॉडल का परिणाम है, सड़क पर वास्तविक दृश्यता नहीं।', 'मॉडल का क्षेत्र सड़क से बड़ा हो सकता है; मान अनुमानित क्षेत्रीय मान हैं।', 'अनुमानित आगमन समय अनुमानित हैं।', 'अज्ञात का अर्थ है उपयोग योग्य पूर्वानुमान नहीं, सुरक्षित नहीं।']
-    : data?.limitations ?? []
+  const validation = mode === 'compare'
+    ? departureValidation(departureA, departureB)
+    : istLocalToUtc(departureA) ? null : 'invalid'
+  const windowError = forecastWindow && (departureA < forecastWindow.from || departureA > forecastWindow.to ||
+    (mode === 'compare' && (departureB < forecastWindow.from || departureB > forecastWindow.to)))
+    ? t.outOfRange : ''
+  const formError = windowError || validationMessage(validation)
 
   return (
     <div className="app-shell">
       <header className="topbar">
         <a className="brand" href="#top" aria-label={t.homeAria}><span className="brand-mark">F</span>FogAhead</a>
-        <button className="language" type="button" aria-label={language === 'en' ? 'हिन्दी में देखें' : 'View in English'} onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}>{language === 'en' ? 'हिन्दी' : 'English'}</button>
+        <button className="language" type="button" aria-label={language === 'en' ? t.viewHindi : t.viewEnglish} onClick={changeLanguage}>{language === 'en' ? 'हिन्दी' : 'English'}</button>
       </header>
 
       <main id="top">
         <section className="hero-panel">
-          <div><p className="eyebrow">FOGAHEAD</p><h1>{t.title}</h1><p className="hero-subtitle">{t.subtitle}</p></div>
+          <div><p className="eyebrow">{t.brandEyebrow}</p><h1>{t.title}</h1><p className="hero-subtitle">{t.subtitle}</p></div>
           <div className="route-card">
-            <label>{t.from}<select value={origin} onChange={(e) => setOrigin(e.target.value)}>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-            <label>{t.to}<select value={destination} onChange={(e) => setDestination(e.target.value)}>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-            <div className="time-grid">
-              <label>{t.departureA}<input type="datetime-local" value={utcIsoToIstInput(departureA)} onChange={(e) => { const utc = istInputToUtcIso(e.target.value); if (utc) setDepartureA(utc) }} /></label>
-              <label>{t.departureB}<input type="datetime-local" value={utcIsoToIstInput(departureB)} onChange={(e) => { const utc = istInputToUtcIso(e.target.value); if (utc) setDepartureB(utc) }} /></label>
+            <ModeToggle mode={mode} language={language} onChange={changeMode} labels={{ singleMode: t.singleMode, compareMode: t.compareMode }} />
+            <LocationCombobox label={t.from} places={locations} value={origin} onChange={setOrigin} />
+            <button className="swap-button" type="button" aria-label={t.swap} onClick={() => { setOrigin(destination); setDestination(origin) }}>⇅ {t.swap}</button>
+            <LocationCombobox label={t.to} places={locations} value={destination} onChange={setDestination} />
+            <div className="corridor-chips" aria-label={t.popularCorridors}>
+              {popularCorridors.map((corridor) => <button type="button" key={corridor.label} onClick={() => { setOrigin(corridor.originId); setDestination(corridor.destinationId) }}>{corridor.label}</button>)}
             </div>
-            <button className="primary" type="button" onClick={() => void run()}>{t.analyze}</button>
-            <div className="samples"><span>{t.samples}</span><button type="button" onClick={() => void run('mock')}>{t.mock}</button><button type="button" onClick={() => void run('partial')}>{t.partial}</button></div>
+            <div className="time-grid">
+              <label>{mode === 'single' ? t.departure : t.departureA}<input type="datetime-local" min={forecastWindow?.from || undefined} max={forecastWindow?.to || undefined} value={departureA} onChange={(e) => setDepartureA(e.target.value)} /><small>{t.istLabel}</small></label>
+              {mode === 'compare' && <label>{t.departureB}<input type="datetime-local" min={forecastWindow?.from || undefined} max={forecastWindow?.to || undefined} value={departureB} onChange={(e) => setDepartureB(e.target.value)} /><small>{t.istLabel}</small></label>}
+            </div>
+            <TimePresets labels={{ now: t.now, inOneHour: t.inOneHour, tomorrowMorning: t.tomorrowMorning, presets: t.departurePresets }} onPreset={applyPreset} />
+            {formError && <p className="form-error" role="alert">{formError}</p>}
+            <button className="primary" type="button" disabled={state === 'loading' || Boolean(formError)} onClick={() => void run()}>{state === 'loading' ? t.loading : t.analyze}</button>
+            {demoEnabled && <div className="samples"><span>{t.samples}</span><button type="button" onClick={() => void run('mock')}>{t.mock}</button><button type="button" onClick={() => void run('partial')}>{t.partial}</button></div>}
           </div>
         </section>
 
-        {state === 'empty' && <section className="state-panel"><div className="empty-icon" aria-hidden="true">⌁</div><h2>{t.noData}</h2><p>{t.noDataHelp}</p></section>}
+        {state === 'empty' && <section className="state-panel"><div className="empty-icon" aria-hidden="true">🛣️</div><h2>{t.noData}</h2></section>}
         {state === 'loading' && <section className="state-panel" aria-live="polite"><div className="spinner" /><h2>{t.loading}</h2></section>}
-        {state === 'error' && <section className="state-panel error-panel" role="alert"><h2>{t.unable}</h2><p>{error}</p><button type="button" onClick={() => void run('mock')}>{t.openComplete}</button></section>}
+        {state === 'error' && <section className="state-panel error-panel" role="alert"><h2>{t.unable}</h2><p>{error}</p><button type="button" onClick={() => void run()}>{t.retry}</button>{demoEnabled && <button type="button" onClick={() => void run('mock')}>{t.openComplete}</button>}</section>}
+        {mode === 'compare' && resultMode === 'single' && state === 'ready' && (
+          <section className="state-panel" role="status"><h2>{t.reanalyzeToCompare}</h2></section>
+        )}
 
-        {state === 'ready' && data && (
+        {showResults && data && (
           <section className="results">
-            <div className="data-banner"><strong>{data.dataMode === 'synthetic' ? t.synthetic : data.dataMode === 'recorded' ? `${t.recorded} ${data.forecast.recordedProvenance?.capturedAtUtc ? formatIst(data.forecast.recordedProvenance.capturedAtUtc, language) : data.forecast.fetchedAtUtc}` : data.dataMode}</strong><span>{data.dataMode !== 'live' ? `${t.liveNotice} · ` : ''}{t.forecastNotice}</span></div>
+            <div className="results-toolbar">
+              <div className="data-banner">
+                {data.dataMode === 'synthetic' && <strong>{t.synthetic}</strong>}
+                {data.dataMode === 'recorded' && (
+                  <strong>{t.recorded} {data.forecast.recordedProvenance?.capturedAtUtc ? formatIst(data.forecast.recordedProvenance.capturedAtUtc, language) : data.forecast.fetchedAtUtc}</strong>
+                )}
+                <span>{data.dataMode !== 'live' ? `${t.notLive} · ` : ''}{t.liveNotice}</span>
+              </div>
+              <button className="share-button" type="button" onClick={() => void shareResults()}>{shareStatus === 'copied' ? t.copied : t.share}</button>
+            </div>
+            {(data.route.source === 'predefined' || data.route.source === 'osrm' || data.warnings.some((warning) => warning.code === 'ROUTE_PREDEFINED')) && (
+              <div className="route-notice" role="note">{t.fallbackRouteNotice}</div>
+            )}
+            {(data.route.etaMethod === 'distance-proportional' || data.warnings.some((warning) => warning.code === 'ETA_APPROXIMATED')) && (
+              <div className="route-notice" role="note">{t.approximateRouteNotice}</div>
+            )}
+            <VerdictCard data={data} departureIndex={0} language={language} />
             <div className="map-layout">
               <div className="map-column">
                 <h2 className="map-heading">{t.routeMap}</h2>
-                <div className="departure-tabs" role="tablist" aria-label={t.comparison}>
-                  {data.departures.map((d, i) => <button key={d.departureUtc} role="tab" aria-selected={selectedDeparture === i} className={selectedDeparture === i ? 'active' : ''} type="button" onClick={() => setSelectedDeparture(i)}>{i === 0 ? t.departureA : t.departureB}<b>{formatIst(d.departureUtc, language)}</b></button>)}
-                </div>
-                <RouteMap data={data} departureIndex={selectedDeparture} language={language} />
+                {shownDepartures.length > 1 && <div className="departure-tabs" role="tablist" aria-label={t.comparison}>
+                  {shownDepartures.map((d, i) => <button key={d.departureUtc} role="tab" aria-selected={selectedDeparture === i} className={selectedDeparture === i ? 'active' : ''} type="button" onClick={() => setSelectedDeparture(i)}>{i === 0 ? t.departureA : t.departureB}<b>{formatIst(d.departureUtc, language)}</b></button>)}
+                </div>}
+                <Suspense fallback={<div className="map-skeleton" role="status" aria-label={t.loadingMap} />}>
+                  <RouteMap
+                    data={data}
+                    departureIndex={selectedDeparture}
+                    language={language}
+                    badgeLabel={`${mode === 'single' ? t.departure : selectedDeparture === 0 ? t.departureA : t.departureB} · ${formatIst(shownDepartures[selectedDeparture].departureUtc, language)}`}
+                  />
+                </Suspense>
                 <div className="legend" aria-label={t.legend}>
-                  <span><i className="band lt200" />{t.under200}</span><span><i className="band m200" />{t.m200}</span><span><i className="band m500" />{t.m500}</span><span><i className="band m1000" />{t.m1000}</span><span><i className="band ge5000" />{t.over5000}</span><span><i className="band unknown" />{t.unknown}</span>
+                  <span><i className="band lt200" /><b>{t.veryDenseFog}</b><small>{t.under200Secondary}</small></span>
+                  <span><i className="band m200" /><b>{t.denseFog}</b><small>{t.m200Secondary}</small></span>
+                  <span><i className="band m500" /><b>{t.moderateFog}</b><small>{t.m500Secondary}</small></span>
+                  <span><i className="band m1000" /><b>{t.lightHaze}</b><small>{t.m1000Secondary}</small></span>
+                  <span><i className="band ge5000" /><b>{t.clear}</b><small>{t.over5000Secondary}</small></span>
+                  {(selected?.totals.unknownM ?? 0) > 0 && <span><i className="band unknown" /><b>{t.noForecastData}</b></span>}
                 </div>
               </div>
 
               <aside className="insight-column" aria-live="polite">
                 {selected && <>
-                  <p className="section-kicker">{t.forecast}</p><h2>{selectedDeparture === 0 ? t.departureA : t.departureB}</h2>
+                  <p className="section-kicker">{t.forecast}</p><h2>{mode === 'single' ? t.departure : selectedDeparture === 0 ? t.departureA : t.departureB}</h2>
                   <div className="coverage-meter"><span>{t.coverage}</span><strong>{Math.round(selected.totals.coverage * 100)}%</strong></div>
                   <div className="coverage-track"><i style={{ width: `${selected.totals.coverage * 100}%` }} /></div>
-                  <div className="metric-grid"><div><span>{t.lower}</span><b>{km(selected.totals.lowerVisibilityM)}</b></div><div><span>{t.unknown}</span><b>{km(selected.totals.unknownM)}</b></div><div><span>{t.arrival}</span><b>{formatIst(selected.arrivalUtc, language)}</b></div></div>
-                  {selected.totals.unknownM > 0 && <p className="unknown-warning">{t.unknownsAreNotGood}</p>}<p className="eta-note">{t.etaNotice}</p>
+                  <div className="metric-grid"><div><span>{t.lower}</span><b>{km(selected.totals.lowerVisibilityM)}</b></div>{(selected.totals.unknownM ?? 0) > 0 && <div><span>{t.noForecastData}</span><b>{km(selected.totals.unknownM)}</b></div>}<div><span>{t.arrival}</span><b>{formatIst(selected.arrivalUtc, language)}</b></div></div>
+                  <div className="band-breakdown">
+                    {(() => {
+                      const bands = ['lt200', 'm200_500', 'm500_1000', 'm1000_5000', 'ge5000', 'unknown'] as const
+                      const values = bands.map((band) => selected.totals.byBandM[band])
+                      const rounded = roundBandKilometres(values)
+                      return bands.map((band, i) => {
+                        if (band === 'unknown' && rounded[i] === 0) return null
+                        const label = ({ lt200: 'veryDenseFog', m200_500: 'denseFog', m500_1000: 'moderateFog', m1000_5000: 'lightHaze', ge5000: 'clear', unknown: 'noForecastData' } as const)[band]
+                        return <div key={band}><span>{t[label]}</span><b>{km(rounded[i] * 100)}</b></div>
+                      })
+                    })()}
+                  </div>
+                  {(selected.totals.unknownM ?? 0) > 0 && <p className="unknown-warning">{t.unknownsAreNotGood}</p>}<p className="eta-note">{t.etaNotice}</p>
                 </>}
               </aside>
             </div>
 
-            <section className="comparison">
+            {showCompareResults && <section className="comparison">
               <h2>{t.comparison}</h2>
               {suppressed ? <div className="suppressed"><strong>{t.suppress}</strong><p>{t.suppressHelp}</p></div> : (
                 <div className="comparison-cards">
-                  {data.departures.map((d, i) => {
+                  {shownDepartures.map((d, i) => {
                     const recommended = (data.comparison.verdict === 'A_lower_forecast_exposure' && i === 0) || (data.comparison.verdict === 'B_lower_forecast_exposure' && i === 1)
                     const breakdown = buildBandBreakdown(d.totals.byBandM, d.totals.totalM, language)
                     const summary = visibilityContrast?.departures[i]
                     return <article className={recommended ? 'recommended' : ''} key={d.departureUtc}>
                       <div className="card-heading"><p>{i === 0 ? t.departureA : t.departureB}</p>{recommended && <strong>{t.recommended}</strong>}</div>
                       <b className="card-time">{formatIst(d.departureUtc, language)}</b>
-                      <dl><div><dt>{t.lower}</dt><dd>{km(d.totals.lowerVisibilityM)}</dd></div><div><dt>{t.coverage}</dt><dd>{Math.round(d.totals.coverage * 100)}%</dd></div><div><dt>{t.unknown}</dt><dd>{km(d.totals.unknownM)}</dd></div></dl>
+                      <dl><div><dt>{t.lower}</dt><dd>{km(d.totals.lowerVisibilityM)}</dd></div><div><dt>{t.coverage}</dt><dd>{Math.round(d.totals.coverage * 100)}%</dd></div>{d.totals.unknownM > 0 && <div><dt>{t.noForecastData}</dt><dd>{km(d.totals.unknownM)}</dd></div>}</dl>
                       <span className="below-text">{km((summary?.below1Km ?? 0) * 1000)} {t.below}</span>
                       <span className="below-text">{km((summary?.at1To5Km ?? 0) * 1000)} {t.at1To5} ({summary?.at1To5Pct ?? 0}%)</span>
                       <div className="band-bar" role="img" aria-label={`${i === 0 ? t.departureA : t.departureB}: ${t.bandBreakdown}`}>
@@ -196,40 +341,14 @@ function App() {
                   )}
                 </>
               )}
-            </section>
-
-            <section className="provenance">
-              <h2>{t.dataSource}</h2>
-              <dl>
-                <div><dt>{t.provider}</dt><dd>{data.forecast.provider}</dd></div>
-                <div>
-                  <dt>{t.routeSource}</dt>
-                  <dd>
-                    {data.route.source}
-                    {data.route.source !== 'amazon-location-routes-v2' || data.warnings.some((w) => w.code === 'ROUTE_PREDEFINED')
-                      ? <span className="route-badge"> · {t.routeBadge}</span>
-                      : data.warnings.some((w) => w.code === 'ETA_APPROXIMATED')
-                        ? <span className="route-badge"> · {t.etaBadge}</span>
-                        : null}
-                  </dd>
-                </div>
-                <div><dt>{t.fetched}</dt><dd>{formatIst(data.forecast.fetchedAtUtc, language)}</dd></div>
-                <div><dt>{t.window}</dt><dd>{data.forecast.validFromUtc ? formatIst(data.forecast.validFromUtc, language) : t.notSupplied} – {data.forecast.validToUtc ? formatIst(data.forecast.validToUtc, language) : t.notSupplied}</dd></div>
-              </dl>
-              {data.warnings.length > 0 && (
-                <div className="warnings-box">
-                  <h3>{t.warnings}</h3>
-                  <ul>{data.warnings.map((w) => <li key={w.code}>{warningText(w.code, w.message, language)}</li>)}</ul>
-                </div>
-              )}
-              <details className="limitations-box">
-                <summary>{t.limitationsTitle}</summary>
-                <ul>{limitations.map((item) => <li key={item}>{item}</li>)}</ul>
-              </details>
-            </section>
+            </section>}
+            <TechnicalDetails data={data} language={language} />
           </section>
         )}
       </main>
+      <footer className="powered-footer site-footer">
+        <span>{t.poweredBy}</span>
+      </footer>
     </div>
   )
 }

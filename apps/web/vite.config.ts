@@ -54,4 +54,5 @@ function requireApiBaseUrlPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), allowedFixturesPlugin(), requireApiBaseUrlPlugin()],
   publicDir: false,
+  build: { chunkSizeWarningLimit: 1200 },
 })
