@@ -1,11 +1,14 @@
 Soak Test Evidence — 2026-12-19
-Timestamp (UTC): 2026-12-19T14:08:17Z
+Timestamp (UTC): 2026-12-19T17:35:21Z
 Endpoint: https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com/v1/analyze
 Request body: {"schemaVersion":"1.0","originId":"delhi-kashmere-gate","destinationId":"agra-fort","departures":["2026-12-20T01:00:00Z","2026-12-20T04:30:00Z"],"dataMode":"live"}
 
 Sequential (spacing 4s) (30 calls): 200=30, non-200=0, codes=[200:30]
-  latency ms: min=328 p50=381 p95=1219 max=1333
+  latency ms: min=313 p50=363 p95=775 max=3114
 Parallel burst (10 calls): 200=10, non-200=0, codes=[200:10]
-  latency ms: min=469 p50=535 p95=2704 max=2704
+  latency ms: min=551 p50=596 p95=695 max=695
+POST /v1/windows (https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com/v1/windows) (1 calls): 200=0, non-200=1, codes=[400:1]
+  latency ms: min=145 p50=145 p95=145 max=145
 
-Failures: 0
+Failures (1):
+  [windows#1] status=400 ms=145 err=Response status code does not indicate success: 400 (Bad Request).

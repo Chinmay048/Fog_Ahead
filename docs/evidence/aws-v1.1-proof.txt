@@ -1,0 +1,11 @@
+Captured UTC: 2026-12-19T17:32:31.9077542Z
+Analyze Call 1 (miss): 657.1 ms
+Analyze Call 2 (hit):  338.3 ms
+Windows Sweep live:    341.4 ms
+--- CloudWatch Cache Events (miss -> hit) ---
+2026-12-19T17:32:11.062Z	ed7cc7bd-64c6-49ed-9dce-c929ad852233	INFO	{"requestId":"IpLgDjIHhcwEPMw=","dataMode":"live","routeSource":"amazon-location-routes-v2","cache":"miss","status":200,"durationMs":1558,"errorCode":null}
+	2026-12-19T17:32:12.641Z	6e1aae28-2abf-4874-9a5d-77a5a391cc47	INFO	{"requestId":"IpLgfhI0BcwEPcg=","dataMode":"live","routeSource":"amazon-location-routes-v2","cache":"hit","status":200,"durationMs":403,"errorCode":null}
+	2026-12-19T17:32:14.039Z	d28020b5-01fc-4982-9813-9b9e7f42d0c1	INFO	{"requestId":"IpLgsjNkhcwEPdQ=","dataMode":"live","routeSource":"amazon-location-routes-v2","cache":"miss","status":200,"durationMs":458,"errorCode":null}
+	2026-12-19T17:32:14.442Z	e51bdc78-92fa-4e55-aad2-5af0875cfeda	INFO	{"requestId":"IpLgyiUXhcwEP2g=","dataMode":"live","routeSource":"amazon-location-routes-v2","cache":"hit","status":200,"durationMs":246,"errorCode":null}
+	2026-12-19T17:32:14.800Z	cdac8d1f-9d20-4a19-942b-07337deadb06	INFO	{"requestId":"IpLg2gwfBcwEPaQ=","dataMode":"live","routeSource":"amazon-location-routes-v2","cache":"hit","status":200,"durationMs":263,"errorCode":null}
+
