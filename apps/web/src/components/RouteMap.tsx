@@ -114,7 +114,7 @@ export function RouteMap({ data, departureIndex, language, badgeLabel }: Props) 
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-width': 2,
-          'line-color': '#2DD4BF',
+          'line-color': '#0D9488',
         },
       })
 
@@ -124,13 +124,13 @@ export function RouteMap({ data, departureIndex, language, badgeLabel }: Props) 
         const segId = e.features?.[0]?.properties?.segmentId
         if (typeof segId === 'string') setSelection({ key: selectionKey, segmentId: segId })
       })
-      const originMarker = new maplibregl.Marker({ color: '#2DD4BF' }).setLngLat(data.origin.position).setPopup(new maplibregl.Popup().setText(data.origin.name)).addTo(map)
+      const originMarker = new maplibregl.Marker({ color: '#0D9488' }).setLngLat(data.origin.position).setPopup(new maplibregl.Popup().setText(data.origin.name)).addTo(map)
       originMarker.getElement().setAttribute('aria-label', data.origin.name)
-      const destinationMarker = new maplibregl.Marker({ color: '#E6EDF2' }).setLngLat(data.destination.position).setPopup(new maplibregl.Popup().setText(data.destination.name)).addTo(map)
+      const destinationMarker = new maplibregl.Marker({ color: '#0F172A' }).setLngLat(data.destination.position).setPopup(new maplibregl.Popup().setText(data.destination.name)).addTo(map)
       destinationMarker.getElement().setAttribute('aria-label', data.destination.name)
       const worst = findWorstFogPoint(data, departureIndex)
       if (worst) {
-        const worstMarker = new maplibregl.Marker({ color: '#F59E0B' }).setLngLat(worst).setPopup(new maplibregl.Popup().setText(copy[language].worstFog)).addTo(map)
+        const worstMarker = new maplibregl.Marker({ color: '#B45309' }).setLngLat(worst).setPopup(new maplibregl.Popup().setText(copy[language].worstFog)).addTo(map)
         worstMarker.getElement().setAttribute('aria-label', copy[language].worstFog)
       }
       const bounds = new maplibregl.LngLatBounds()
@@ -185,16 +185,16 @@ function MapFallback({ data, departureIndex, language, onSelectSegment }: { data
       {data.route.segments.map((segment) => {
         const coords = segment.geometry.coordinates.map(project)
         const band = assessments.find((a) => a.segmentId === segment.id)?.band ?? 'unknown'
-        return <polyline key={segment.id} points={coords.map((p) => p.join(',')).join(' ')} fill="none" stroke={band === 'unknown' ? '#F59E0B' : band === 'ge5000' ? '#2DD4BF' : '#E6EDF2'} strokeWidth="14" strokeOpacity={band === 'lt200' ? 0.9 : band === 'm200_500' ? 0.65 : band === 'm500_1000' ? 0.45 : band === 'm1000_5000' ? 0.25 : 0.3} strokeLinecap="round" strokeDasharray={band === 'unknown' ? '8 6' : undefined} style={{ cursor: 'pointer' }} onClick={() => onSelectSegment(segment.id)} />
+        return <polyline key={segment.id} points={coords.map((p) => p.join(',')).join(' ')} fill="none" stroke={band === 'unknown' ? '#B45309' : band === 'ge5000' ? '#0D9488' : '#1E293B'} strokeWidth="14" strokeOpacity={band === 'lt200' ? 0.9 : band === 'm200_500' ? 0.65 : band === 'm500_1000' ? 0.45 : band === 'm1000_5000' ? 0.25 : 0.3} strokeLinecap="round" strokeDasharray={band === 'unknown' ? '8 6' : undefined} style={{ cursor: 'pointer' }} onClick={() => onSelectSegment(segment.id)} />
       })}
-      <polyline points={points.map(project).map((p) => p.join(',')).join(' ')} fill="none" stroke="#2DD4BF" strokeWidth="2" />
-      <circle cx={project(data.origin.position)[0]} cy={project(data.origin.position)[1]} r="7" fill="#2DD4BF" />
-      <circle cx={project(data.destination.position)[0]} cy={project(data.destination.position)[1]} r="7" fill="#E6EDF2" />
+      <polyline points={points.map(project).map((p) => p.join(',')).join(' ')} fill="none" stroke="#0D9488" strokeWidth="2" />
+      <circle cx={project(data.origin.position)[0]} cy={project(data.origin.position)[1]} r="7" fill="#0D9488" />
+      <circle cx={project(data.destination.position)[0]} cy={project(data.destination.position)[1]} r="7" fill="#0F172A" />
       {(() => {
         const worst = findWorstFogPoint(data, departureIndex)
         if (!worst) return null
         const [x, y] = project(worst)
-        return <circle cx={x} cy={y} r="7" fill="#F59E0B" aria-label={copy[language].worstFog} />
+        return <circle cx={x} cy={y} r="7" fill="#B45309" aria-label={copy[language].worstFog} />
       })()}
     </svg>
   )

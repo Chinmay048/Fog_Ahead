@@ -51,13 +51,13 @@ export function FogStrip({ data, departures, language, onSelectDeparture }: Prop
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-    ctx.fillStyle = '#0B1220'
+    ctx.fillStyle = '#FFFFFF'
     ctx.fillRect(0, 0, logicalWidth, logicalHeight)
     const barW = logicalWidth - padX * 2
 
     departures.forEach((dep, rIdx) => {
       const y = topY + rIdx * (rowH + rowGap)
-      ctx.fillStyle = '#9FB0C7'
+      ctx.fillStyle = '#0F172A'
       ctx.font = '600 11px "JetBrains Mono", monospace'
       const rowTag = rowCount > 1 ? (rIdx === 0 ? 'A' : 'B') : 'A'
       ctx.fillText(`${rowTag} · ${formatIst(dep.departureUtc, language)}`, padX, y - 6)
@@ -70,14 +70,14 @@ export function FogStrip({ data, departures, language, onSelectDeparture }: Prop
         drawDitherRect(ctx, band, x1, y, Math.max(1, x2 - x1), rowH, 2)
       })
 
-      ctx.strokeStyle = hovered?.rowIndex === rIdx ? '#2DD4BF' : '#273654'
+      ctx.strokeStyle = hovered?.rowIndex === rIdx ? '#0D9488' : '#E5E7EB'
       ctx.lineWidth = 1
       ctx.strokeRect(padX + 0.5, y + 0.5, barW - 1, rowH - 1)
     })
 
     // 50 km ticks
-    ctx.strokeStyle = '#3B4F74'
-    ctx.fillStyle = '#9FB0C7'
+    ctx.strokeStyle = '#CBD5E1'
+    ctx.fillStyle = '#475569'
     ctx.font = '400 10px "JetBrains Mono", monospace'
     ctx.beginPath()
     ctx.moveTo(padX, axisY)
