@@ -43,6 +43,10 @@ flowchart TD
 
 All analysis runs in the Lambda function, so there is one copy of the logic and no credentials in the browser. The engine is a pure function with no network access and an injected clock, which keeps results reproducible and testable.
 
+## Where AWS fits
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full Mermaid stack diagram, service-by-service rationale, request flows, least-privilege IAM, and reliability design, and [docs/AWS_PROOF.md](docs/AWS_PROOF.md) for the console verification checklist.
+
 ## AWS implementation
 
 FogAhead uses AWS managed services to host the application and process route analysis requests.
