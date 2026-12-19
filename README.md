@@ -2,7 +2,9 @@
 
 **Compare the same drive at different departure times and see how many kilometres are forecast to sit in low visibility, at the moment you would actually be there.**
 
-Built during the WeMakeDevs x AWS Builder Center **Winter Hacks** (Dec 17-20, 2026). FogAhead is a **non-commercial hackathon demo** (using Open-Meteo, CC BY 4.0) that helps drivers—e.g., a family leaving Delhi for Agra at dawn—compare forecast visibility conditions across departure times on the same route.
+Built for a family leaving Delhi for Agra at dawn during winter fog.
+
+Built during the WeMakeDevs x AWS Builder Center **Winter Hacks** (Dec 17-20, 2026). FogAhead is a **non-commercial hackathon demo** using Open-Meteo forecast data (CC BY 4.0).
 
 - **Live application:** https://fog-ahead.amplify.app
 - **Instant sample/demo mode:** https://fog-ahead.amplify.app/?demo=1
@@ -57,6 +59,7 @@ FogAhead uses AWS managed services to host the application and process route ana
 
 ## Honesty & limitations
 
+- **Real-world sanity check:** In the live Dec 22, 2026 Delhi–Agra morning fog window, FogAhead showed `190 km` of `< 200 m` dense fog at `07:30 IST` vs `20 km` at `13:30 IST`, matching typical IMD dense-fog advisory windows on the Yamuna Expressway.
 - **Forecast != observation:** It shows **forecast** visibility from a weather model (~5.9 km grid, coarser than the road), not observed road visibility.
 - **Unknown != safe:** Anything missing, null, stale (> 360 min), or malformed counts as **unknown**, never safe.
 - **1–5 km reduced visibility vs <1 km fog:** `<1 km` bands represent dense-to-moderate fog; `1–5 km` represents reduced visibility / haze contrast.

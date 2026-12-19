@@ -61,15 +61,14 @@ function buildVerdictHeadline(
     }
   }
   if (v.level === 'go') {
-    if (hazyM > 20_000) {
-      return {
-        title: language === 'hi' ? `लगभग ${formatKm(hazyM, 'hi')} पर धुंध का अनुमान` : `Hazy on ${formatKm(hazyM, 'en')} of this route`,
-        reason: '',
-      }
-    }
+    const hazeNote = hazyM > 0
+      ? (language === 'hi'
+          ? `लगभग ${formatKm(hazyM, 'hi')} पर 1–5 किमी कम दृश्यता (धुंध/कोहरा) का अनुमान है।`
+          : `About ${formatKm(hazyM, 'en')} forecast with 1–5 km reduced visibility (haze/mist).`)
+      : ''
     return {
-      title: language === 'hi' ? 'रास्ता साफ़ रहने का अनुमान है' : 'Clear road forecast',
-      reason: '',
+      title: language === 'hi' ? 'घने कोहरे का पूर्वानुमान नहीं' : 'No dense fog forecast',
+      reason: hazeNote,
     }
   }
   return {
