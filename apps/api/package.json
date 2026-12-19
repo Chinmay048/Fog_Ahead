@@ -6,7 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc -b",
-    "bundle": "esbuild src/handler.ts --bundle --platform=node --target=node22 --format=esm --sourcemap --outfile=dist-lambda/handler.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "bundle": "esbuild src/handler.ts --bundle --platform=node --target=node22 --format=esm --sourcemap --outfile=dist-lambda/handler.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && node -e \"const fs=require('node:fs'),p=require('node:path'); const src=p.resolve('../../fixtures/analyze.recorded.json'); const dst=p.resolve('dist-lambda/fixtures/analyze.recorded.json'); if(fs.existsSync(src)){fs.mkdirSync(p.dirname(dst),{recursive:true});fs.copyFileSync(src,dst);}\"",
     "test": "vitest run",
     "capture": "tsx scripts/capture.ts",
     "explore": "tsx scripts/explore-hours.ts"

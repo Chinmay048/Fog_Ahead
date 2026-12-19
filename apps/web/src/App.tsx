@@ -18,7 +18,7 @@ const copy = {
     mock: 'Synthetic illustration (complete)', partial: 'Synthetic illustration (partial)',
     loading: 'Checking forecast coverage…', noData: 'Choose a route and departure times',
     noDataHelp: 'Live analysis needs the API. Sample scenarios use the repository fixtures and require your action.',
-    forecast: 'Forecast visibility', synthetic: 'Synthetic illustration', liveNotice: 'Not live data',
+    forecast: 'Forecast visibility', synthetic: 'Synthetic illustration', recorded: 'Recorded scenario, captured', liveNotice: 'Not live data',
     lower: 'Lower forecast exposure', coverage: 'Forecast coverage', unknown: 'Unknown',
     arrival: 'Approx. arrival', comparison: 'Departure comparison',
     suppress: 'Comparison not shown', suppressHelp: 'There is not enough known forecast coverage to compare departures.',
@@ -39,7 +39,7 @@ const copy = {
     mock: 'कृत्रिम उदाहरण (पूर्ण)', partial: 'कृत्रिम उदाहरण (आंशिक)',
     loading: 'पूर्वानुमान उपलब्धता जांच रहे हैं…', noData: 'मार्ग और प्रस्थान समय चुनें',
     noDataHelp: 'लाइव विश्लेषण के लिए API चाहिए। नमूने आपके स्पष्ट कार्रवाई से चलेंगे।',
-    forecast: 'पूर्वानुमान दृश्यता', synthetic: 'कृत्रिम उदाहरण', liveNotice: 'लाइव डेटा नहीं',
+    forecast: 'पूर्वानुमान दृश्यता', synthetic: 'कृत्रिम उदाहरण', recorded: 'रिकॉर्ड किया गया परिदृश्य, कैप्चर समय', liveNotice: 'लाइव डेटा नहीं',
     lower: 'कम पूर्वानुमान जोखिम', coverage: 'पूर्वानुमान उपलब्धता', unknown: 'अज्ञात',
     arrival: 'अनुमानित आगमन', comparison: 'प्रस्थान तुलना',
     suppress: 'तुलना नहीं दिखाई गई', suppressHelp: 'तुलना के लिए पर्याप्त पूर्वानुमान उपलब्ध नहीं है।',
@@ -125,7 +125,7 @@ function App() {
 
         {state === 'ready' && data && (
           <section className="results">
-            <div className="data-banner"><strong>{data.dataMode === 'synthetic' ? t.synthetic : data.dataMode}</strong><span>{data.dataMode !== 'live' ? `${t.liveNotice} · ` : ''}{t.forecastNotice}</span></div>
+            <div className="data-banner"><strong>{data.dataMode === 'synthetic' ? t.synthetic : data.dataMode === 'recorded' ? `${t.recorded} ${data.provenance.recordedProvenance?.capturedAtUtc ? formatIst(data.provenance.recordedProvenance.capturedAtUtc, language) : data.provenance.fetchedAtUtc}` : data.dataMode}</strong><span>{data.dataMode !== 'live' ? `${t.liveNotice} · ` : ''}{t.forecastNotice}</span></div>
             <div className="map-layout">
               <div className="map-column">
                 <h2 className="map-heading">{t.routeMap}</h2>

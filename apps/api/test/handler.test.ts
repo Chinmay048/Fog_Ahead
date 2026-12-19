@@ -152,12 +152,30 @@ describe("lambda handler", () => {
     // Ensure handler injects SAMPLE_DATA if a recorded fixture omits it
     const recHandler = createHandler({
       nowUtc: () => NOW,
-      loadFixtureFn: () => ({ ...MOCK_FIXTURE, warnings: [] }),
+      loadFixtureFn: (mode) =>
+        mode === "recorded"
+          ? {
+              ...MOCK_FIXTURE,
+              dataMode: "recorded",
+              provenance: {
+                ...MOCK_FIXTURE.provenance,
+                mode: "recorded",
+                recordedProvenance: {
+                  capturedAtUtc: "2026-12-19T07:00:00Z",
+                  note: "Inline mock recorded fixture.",
+                },
+              },
+              warnings: [],
+            }
+          : null,
       logFn: () => {},
     });
     const recOk = await recHandler(postAnalyze({ ...REQUEST_FIXTURE, dataMode: "recorded" }));
     expect(recOk.statusCode).toBe(200);
-    expect((JSON.parse(recOk.body) as AnalyzeResponse).warnings.some((w) => w.code === "SAMPLE_DATA")).toBe(true);
+    const recBody = JSON.parse(recOk.body) as AnalyzeResponse;
+    expect(recBody.dataMode).toBe("recorded");
+    expect(recBody.provenance.recordedProvenance?.capturedAtUtc).toBe("2026-12-19T07:00:00Z");
+    expect(recBody.warnings.some((w) => w.code === "SAMPLE_DATA")).toBe(true);
   });
 
   it("handles partial forecast with PARTIAL_COVERAGE warning", async () => {
