@@ -24,6 +24,11 @@ import { resolveRoute, type ResolveRouteDeps } from "./routing/index.js";
 import type { RoutingResult } from "./routing/types.js";
 import { errorHttpStatus, makeErrorResponse, validateAnalyzeRequest } from "./validate.js";
 import { fetchOpenMeteoForecast, type WeatherResult } from "./weather/openMeteo.js";
+import {
+  createWeatherCache,
+  type CacheStatus,
+  type WeatherCacheClient,
+} from "./weatherCache.js";
 import { buildWindowsSummary, validateWindowsRequest } from "./windows.js";
 
 export const FIXED_LIMITATIONS: string[] = [
@@ -64,6 +69,7 @@ export interface HandlerDeps {
     deps?: ResolveRouteDeps
   ) => Promise<RoutingResult>;
   fetchWeatherFn?: typeof fetchOpenMeteoForecast;
+  weatherCache?: WeatherCacheClient | null;
   loadFixtureFn?: (mode: "synthetic" | "recorded") => AnalyzeResponse | null;
   logFn?: (line: string) => void;
 }
@@ -123,6 +129,13 @@ export function createHandler(deps: HandlerDeps = {}) {
   const nowMsFn = deps.nowMs ?? (() => Date.now());
   const resolveRouteFn = deps.resolveRouteFn ?? resolveRoute;
   const fetchWeatherFn = deps.fetchWeatherFn ?? fetchOpenMeteoForecast;
+  const envCacheTable = process.env.WEATHER_CACHE_TABLE?.trim();
+  const weatherCache =
+    deps.weatherCache !== undefined
+      ? deps.weatherCache
+      : envCacheTable
+        ? createWeatherCache({ tableName: envCacheTable })
+        : null;
   const loadFixtureFn = deps.loadFixtureFn ?? defaultLoadFixture;
   const logFn = deps.logFn ?? ((line: string) => console.log(line));
 
@@ -174,10 +187,22 @@ export function createHandler(deps: HandlerDeps = {}) {
     const planMs = Math.max(0, nowMsFn() - planStart);
 
     const weatherStart = nowMsFn();
-    const weatherRes: WeatherResult = await fetchWeatherFn({
-      segments: plan.segments,
-      nowUtc,
-    });
+    let weatherRes: WeatherResult;
+    let cache: CacheStatus = "bypass";
+    if (weatherCache) {
+      const cached = await weatherCache.getWithCache({
+        segments: plan.segments,
+        nowUtc,
+        fetchFresh: () => fetchWeatherFn({ segments: plan.segments, nowUtc }),
+      });
+      weatherRes = cached.result;
+      cache = cached.cache;
+    } else {
+      weatherRes = await fetchWeatherFn({
+        segments: plan.segments,
+        nowUtc,
+      });
+    }
     const forecastMs = Math.max(0, nowMsFn() - weatherStart);
 
     if (!weatherRes.ok) {
@@ -190,6 +215,7 @@ export function createHandler(deps: HandlerDeps = {}) {
           weatherRes.retryable
         ),
         routeSource,
+        cache,
       };
     }
 
@@ -198,6 +224,7 @@ export function createHandler(deps: HandlerDeps = {}) {
       routeRes,
       plan,
       weatherRes,
+      cache,
       routingMs,
       planMs,
       forecastMs,
@@ -216,6 +243,7 @@ export function createHandler(deps: HandlerDeps = {}) {
 
     let dataMode: DataMode | null = null;
     let routeSource: RouteSource | null = null;
+    let cacheStatus: CacheStatus = "bypass";
     let statusCode = 500;
     let errorCode: ErrorCode | null = null;
 
@@ -286,13 +314,15 @@ export function createHandler(deps: HandlerDeps = {}) {
 
         if (!fetched.ok) {
           routeSource = fetched.routeSource;
+          cacheStatus = fetched.cache ?? "bypass";
           statusCode = fetched.errRes.statusCode;
           errorCode = fetched.errRes.body.error.code;
           return jsonResponse(statusCode, fetched.errRes.body);
         }
 
-        const { routeRes, plan, weatherRes, routingMs, planMs, forecastMs } = fetched;
+        const { routeRes, plan, weatherRes, cache, routingMs, planMs, forecastMs } = fetched;
         routeSource = routeRes.route.source;
+        cacheStatus = cache;
 
         const evalStart = nowMsFn();
         const summary = buildWindowsSummary({
@@ -404,13 +434,15 @@ export function createHandler(deps: HandlerDeps = {}) {
 
       if (!fetched.ok) {
         routeSource = fetched.routeSource;
+        cacheStatus = fetched.cache ?? "bypass";
         statusCode = fetched.errRes.statusCode;
         errorCode = fetched.errRes.body.error.code;
         return jsonResponse(statusCode, fetched.errRes.body);
       }
 
-      const { routeRes, plan, weatherRes, routingMs, planMs, forecastMs } = fetched;
+      const { routeRes, plan, weatherRes, cache, routingMs, planMs, forecastMs } = fetched;
       routeSource = routeRes.route.source;
+      cacheStatus = cache;
 
       const evalStart = nowMsFn();
       const evaluated = evaluate({
@@ -497,6 +529,7 @@ export function createHandler(deps: HandlerDeps = {}) {
           requestId,
           dataMode,
           routeSource,
+          cache: cacheStatus,
           status: statusCode,
           durationMs,
           errorCode,

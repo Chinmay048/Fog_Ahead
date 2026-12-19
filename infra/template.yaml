@@ -45,8 +45,22 @@ Resources:
         AllowHeaders:
           - content-type
       DefaultRouteSettings:
-        ThrottlingRateLimit: 5
-        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+
+  WeatherCacheTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
 
   AnalyzeFunctionLogGroup:
     Type: AWS::Logs::LogGroup
@@ -65,12 +79,18 @@ Resources:
           WEATHER_MODEL: !Ref WeatherModel
           ROUTING_OSRM_URL: !Ref RoutingOsrmUrl
           TARGET_AWS_REGION: !Ref TargetRegion
+          WEATHER_CACHE_TABLE: !Ref WeatherCacheTable
       Policies:
         - Statement:
             - Effect: Allow
               Action:
                 - geo-routes:CalculateRoutes
               Resource: "*"
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt WeatherCacheTable.Arn
       Events:
         AnalyzePost:
           Type: HttpApi
@@ -131,3 +151,9 @@ Outputs:
   ApiUrl:
     Description: HTTP API endpoint URL
     Value: !Sub "https://${FogAheadHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  WeatherCacheTableName:
+    Description: DynamoDB table name for weather-only cache
+    Value: !Ref WeatherCacheTable
+  WeatherCacheTableArn:
+    Description: DynamoDB table ARN for weather-only cache
+    Value: !GetAtt WeatherCacheTable.Arn
