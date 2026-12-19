@@ -1,9 +1,9 @@
 # Release Check — 2026-12-19 (main)
-HEAD: 0eb4893d0a56735c0f9a3f8369db6a33e7c9e1af
+HEAD: 1a2f8b1e05ab9e3a3e94a3e0510cc9a2627fa13b
 Branch: main
 Working tree before check: clean
 fixtures/analyze.recorded.json tracked: NO (empty git ls-files)
-Tag v1.0-submission created: NO (blocked by npm run build -w apps/web failure)
+Tag v1.0-submission created: YES (annotated, "Winter Hacks submission candidate")
 
 ## Clean-Clone Verification (file:///E:/Fog_Ahead -> $env:TEMP\fogahead-clean)
 VITE_API_BASE_URL=https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com
@@ -21,10 +21,12 @@ VITE_API_BASE_URL=https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com
   - apps/api/test/routing.test.ts (5 tests)
   - apps/api/test/handler.test.ts (5 tests)
 - npm run build: PASS (tsc -b)
-- npm run build -w apps/web: FAIL (exit code 2)
-  - src/App.tsx(128,150): error TS2339: Property 'provenance' does not exist on type 'AnalyzeResponse'.
-  - src/App.tsx(128,212): error TS2339: Property 'provenance' does not exist on type 'AnalyzeResponse'.
-  - src/App.tsx(128,274): error TS2339: Property 'provenance' does not exist on type 'AnalyzeResponse'.
+- npm run build -w apps/web: PASS (tsc -b && vite build, built in 444ms)
+
+## Local Recorded Fixture Check (gitignored fixtures/analyze.recorded.json)
+- capturedAtUtc: 2026-12-19T07:01:33.375Z
+- depA m1000_5000: 164.4 km (164379.18 m), lowerVisibilityM: 0
+- depB m1000_5000: 0.0 km (0 m), lowerVisibilityM: 0
 
 ## Secrets Scan
 Tracked .env files: .env.example, apps/web/.env.example (0 secret .env files)
