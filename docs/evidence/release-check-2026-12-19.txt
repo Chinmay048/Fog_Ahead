@@ -1,43 +1,52 @@
-# Release Check — 2026-12-19 (main)
-HEAD: 1a2f8b1e05ab9e3a3e94a3e0510cc9a2627fa13b
+# Release Check — 2026-12-19 (main, post-T1 merge)
+HEAD: 55620b6f3802e443ffad2704247862d2d6e45183
+T1 Merge Commit: 8069f68 (merged origin/feat/m2-web 707f822bda8691bea07938862be758179e613e4b)
 Branch: main
 Working tree before check: clean
 fixtures/analyze.recorded.json tracked: NO (empty git ls-files)
-Tag v1.0-submission created: YES (annotated, "Winter Hacks submission candidate")
+Tag v1.0-submission: annotated, moved to main HEAD ("Winter Hacks submission candidate")
 
 ## Clean-Clone Verification (file:///E:/Fog_Ahead -> $env:TEMP\fogahead-clean)
 VITE_API_BASE_URL=https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com
-- npm ci --no-audit --no-fund: PASS (added 269 packages in 12s)
+- npm ci: PASS (added 269 packages in 20s)
 - npm run typecheck: PASS (tsc -b)
 - npm run lint -w apps/web: PASS (eslint .)
-- npm test: PASS (9 test files passed, 78 tests passed, without gitignored analyze.recorded.json)
+- npm test: PASS (16 test files passed, 110 tests passed: 45 web, 30 engine, 35 api)
+  - apps/web/src/lib/verdict.test.ts (4 tests)
+  - apps/web/src/lib/departure.test.ts (6 tests)
+  - apps/web/src/lib/worstFog.test.ts (1 test)
+  - apps/web/src/lib/urlState.test.ts (7 tests)
+  - apps/web/src/lib/rounding.test.ts (3 tests)
   - apps/web/src/lib/bands.test.ts (5 tests)
   - apps/web/src/lib/comparison.test.ts (5 tests)
   - apps/web/src/lib/format.test.ts (3 tests)
+  - apps/web/src/lib/combobox.test.ts (2 tests)
+  - apps/web/src/services/analyzeApi.test.ts (9 tests)
   - packages/engine/test/engine.test.ts (11 tests)
+  - packages/engine/test/edge.test.ts (19 tests)
   - apps/api/test/validate.test.ts (15 tests)
   - apps/api/test/weather.test.ts (10 tests)
-  - packages/engine/test/edge.test.ts (19 tests)
   - apps/api/test/routing.test.ts (5 tests)
   - apps/api/test/handler.test.ts (5 tests)
 - npm run build: PASS (tsc -b)
-- npm run build -w apps/web: PASS (tsc -b && vite build, built in 444ms)
+- npm run build -w apps/web: PASS (tsc -b && vite build, built in 601ms)
 
-## Local Recorded Fixture Check (gitignored fixtures/analyze.recorded.json)
-- capturedAtUtc: 2026-12-19T07:01:33.375Z
-- depA m1000_5000: 164.4 km (164379.18 m), lowerVisibilityM: 0
-- depB m1000_5000: 0.0 km (0 m), lowerVisibilityM: 0
+## Audit & Compliance Checks
+- T2 neutral verdict ("Dense fog (below 1 km): no difference forecast", EN/HI) verified on no_material_difference without unqualified comparison.reasons[0]
+- T3 recordedProvenance?.capturedAtUtc badge verified in App.tsx
+- T4 requireApiBaseUrlPlugin() in vite.config.ts and attributionControl: { compact: true } in RouteMap.tsx verified
+- ?demo=1 gating: sample buttons and error-panel sample action hidden without ?demo=1; visible with ?demo=1 using "Synthetic illustration" / "Recorded scenario" labels
+- amplify.yml: UTF-8 no BOM, LF, starts with "version: 1"
+- Safety copy grep (safe|safer|सुरक्षित) in apps/web/src: only compliant negation in TechnicalDetails.tsx
 
 ## Secrets Scan
 Tracked .env files: .env.example, apps/web/.env.example (0 secret .env files)
-Working tree hits (AKIA, PRIVATE KEY, aws_secret_access_key, tokens, 12-digit AWS account IDs): 0
-Full git log -p history hits: 0
+Working tree hits (AKIA/ASIA, PRIVATE KEY, ghp_, xoxb-, 12-digit IDs): 0
+Full git log -p --all history hits: 0
 
-## Repo-Clock Check (earliest 3 commits)
-1d4f4ad 2026-12-17T11:10:29+05:30 Chinmay Soni docs: problem statement, solution and architecture overview
-450edc6 2026-12-17T11:10:29+05:30 Chinmay Soni chore: agent working rules
-3eaaea0 2026-12-17T11:22:03+05:30 Chinmay Soni chore: scaffold workspaces, contracts and fixtures
+## Repo-Clock Check (earliest commit)
+1d4f4ad5ed67355ccebef5f6d473e657ad4a1ee5 2026-12-17T11:10:29+05:30 docs: problem statement, solution and architecture overview
 Earliest commit is after 2026-12-17T08:00+05:30: PASS
 
 ## AI Disclosure Check
-docs/AI_DISCLOSURE.md updated: appended row for T3 `0eb4893` (2026-12-19).
+docs/AI_DISCLOSURE.md includes T1 merge row (2026-12-19).
