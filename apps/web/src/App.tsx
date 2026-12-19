@@ -9,6 +9,7 @@ import { analyze, ApiRequestError, loadFixture } from './services/analyzeApi'
 import { VerdictCard } from './components/VerdictCard'
 import { TechnicalDetails } from './components/TechnicalDetails'
 import { FogStrip } from './components/FogStrip'
+import { HeroDitherBanner } from './components/HeroDitherBanner'
 import { WindowsChart } from './components/WindowsChart'
 import { bandLabel, buildBandBreakdown, formatKm, verdictLabel } from './lib/bands'
 import { ditherDataUrl } from './lib/dither'
@@ -197,15 +198,20 @@ function App() {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-dither" style={{ backgroundImage: `url("${ditherDataUrl('m1000_5000', 2)}")` }} aria-hidden="true" />
-        <a className="brand" href="#top" aria-label={t.homeAria}><span className="brand-mark">F</span>FogAhead</a>
-        <button className="language" type="button" aria-label={language === 'en' ? t.viewHindi : t.viewEnglish} onClick={changeLanguage}>{language === 'en' ? 'हिन्दी' : 'English'}</button>
-      </header>
+      <HeroDitherBanner>
+        <div className="hero-top-row">
+          <a className="brand" href="#top" aria-label={t.homeAria}><span className="brand-mark">F</span>FogAhead</a>
+          <button className="language" type="button" aria-label={language === 'en' ? t.viewHindi : t.viewEnglish} onClick={changeLanguage}>{language === 'en' ? 'हिन्दी' : 'English'}</button>
+        </div>
+        <div className="hero-copy">
+          <p className="eyebrow">{t.brandEyebrow}</p>
+          <h1>{t.title}</h1>
+          <p className="hero-subtitle">{t.subtitle}</p>
+        </div>
+      </HeroDitherBanner>
 
-      <main id="top">
-        <section className="hero-panel">
-          <div><p className="eyebrow">{t.brandEyebrow}</p><h1>{t.title}</h1><p className="hero-subtitle">{t.subtitle}</p></div>
+      <main id="top" className="main-flow">
+        <section className="controls-panel" aria-label={t.title}>
           <div className="route-card">
             <ModeToggle mode={mode} language={language} onChange={changeMode} labels={{ singleMode: t.singleMode, compareMode: t.compareMode }} />
             <LocationCombobox label={t.from} places={locations} value={origin} onChange={setOrigin} />

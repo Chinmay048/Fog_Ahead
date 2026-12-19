@@ -36,3 +36,4 @@
 | Antigravity (Gemini Hydrogen) | Add 8 OSM-verified fog-belt landmarks, 600 km route cap, tests, and docs/CORRIDORS.md | 2026-12-19 |
 | Antigravity (Gemini Hydrogen) | Implement Spec C POST /v1/windows best-departure sweep, additive contracts, tests, SAM route, and smoke check | 2026-12-19 |
 | Antigravity (Gemini Hydrogen) | Implement Spec A dark-ink Bayer 8x8 dither UI, self-hosted fonts, FogStrip, RouteMap dither ribbons, and WindowsChart | 2026-12-19 |
+| Antigravity (Gemini Hydrogen) | Convert UI to pure white theme and add contained 2x2 Bayer HeroDitherBanner using extracted hero-fog.webp | 2026-12-19 |

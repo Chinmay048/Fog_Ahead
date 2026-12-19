@@ -16,7 +16,7 @@
   text-rendering: optimizeLegibility;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; max-width: 100%; overflow-x: hidden; background: var(--bg-page); color: var(--text-primary); }
+html, body { margin: 0; max-width: 100%; overflow-x: hidden; overflow-y: auto; background: var(--bg-page); color: var(--text-primary); }
 body { min-width: 320px; }
 button, input, select { font: inherit; }
 button, select { cursor: pointer; }
