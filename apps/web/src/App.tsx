@@ -115,11 +115,12 @@ function App() {
     return t.departureTooFuture
   }
 
-  const run = async (fixture?: 'mock' | 'partial') => {
+  const run = async (fixture?: 'mock' | 'partial', overrideDepA?: string) => {
+    const depA = overrideDepA ?? departureA
     if (!fixture) {
       const validation = mode === 'compare'
-        ? departureValidation(departureA, departureB)
-        : istLocalToUtc(departureA) ? null : 'invalid'
+        ? departureValidation(depA, departureB)
+        : istLocalToUtc(depA) ? null : 'invalid'
       if (validation) {
         setError(validationMessage(validation))
         setState('error')
@@ -133,7 +134,7 @@ function App() {
       if (fixture) {
         result = await loadFixture(fixture)
       } else {
-        const a = istLocalToUtc(departureA)!
+        const a = istLocalToUtc(depA)!
         const b = mode === 'compare' ? istLocalToUtc(departureB)! : new Date(Date.parse(a) + 60 * 60 * 1000).toISOString()
         result = await analyze({
           schemaVersion: '1.0', originId: origin, destinationId: destination,
@@ -156,6 +157,11 @@ function App() {
       setError(messages[code])
       setState('error')
     }
+  }
+
+  const handleSelectSweepTime = (istLocal: string) => {
+    setDepartureA(istLocal)
+    void run(undefined, istLocal)
   }
 
   const runQuickCompare = async () => {
@@ -302,6 +308,12 @@ function App() {
         headline={t.title}
         subtitle={t.subtitle}
         topBar={topBar}
+        legendKeys={[
+          { band: 'ge5000', label: t.heroClearKey },
+          { band: 'm1000_5000', label: t.heroMistKey },
+          { band: 'lt200', label: t.heroFogKey },
+          { band: 'unknown', label: t.heroUnknownKey },
+        ]}
       />
 
       <main id="top" className="main-flow">
@@ -405,26 +417,29 @@ function App() {
 
         {showResults && data && (
           <section className="results">
-            <div className="results-toolbar">
-              <div className="data-banner">
-                {data.dataMode === 'synthetic' && <strong>{t.synthetic}</strong>}
-                {data.dataMode === 'recorded' && (
-                  <strong>{t.recorded} {data.forecast.recordedProvenance?.capturedAtUtc ? formatIst(data.forecast.recordedProvenance.capturedAtUtc, language) : data.forecast.fetchedAtUtc}</strong>
-                )}
-                <span>{data.dataMode !== 'live' ? `${t.notLive} · ` : ''}{t.liveNotice}</span>
-              </div>
-              <button className="share-button" type="button" onClick={() => void shareResults()}>{shareStatus === 'copied' ? t.copied : t.share}</button>
+            {/* Row 1: VerdictCard + WindowsChart */}
+            <div className={`results-row-1${data.dataMode === 'live' ? '' : ' single-col'}`}>
+              <VerdictCard
+                data={data}
+                departureIndex={selectedDeparture}
+                language={language}
+                onShare={() => void shareResults()}
+                shareStatus={shareStatus}
+                onLoadRecorded={() => void runRecorded()}
+                onLoadPartial={demoEnabled ? () => void run('partial') : undefined}
+              />
+              <WindowsChart
+                data={data}
+                dateIst={departureA.slice(0, 10)}
+                language={language}
+                onSelectTime={handleSelectSweepTime}
+              />
             </div>
-            {(data.route.source === 'predefined' || data.route.source === 'osrm' || data.warnings.some((warning) => warning.code === 'ROUTE_PREDEFINED')) && (
-              <div className="route-notice" role="note">{t.fallbackRouteNotice}</div>
-            )}
-            {(data.route.etaMethod === 'distance-proportional' || data.warnings.some((warning) => warning.code === 'ETA_APPROXIMATED')) && (
-              <div className="route-notice" role="note">{t.approximateRouteNotice}</div>
-            )}
 
-            <VerdictCard data={data} departureIndex={selectedDeparture} language={language} />
+            {/* Row 2: Full-width Hero FogStrip */}
             <FogStrip data={data} departures={shownDepartures} language={language} onSelectDeparture={setSelectedDeparture} />
 
+            {/* Row 3: 2-column balanced RouteMap + Map Legend */}
             <div className="workspace-grid">
               <div className="map-column">
                 <div className="map-column-head">
@@ -458,8 +473,6 @@ function App() {
               </div>
 
               <aside className="workspace-side" aria-live="polite">
-                <WindowsChart data={data} dateIst={departureA.slice(0, 10)} language={language} />
-
                 {selected && (
                   <div className="insight-column">
                     <div className="insight-header">
@@ -508,7 +521,6 @@ function App() {
                       })()}
                     </div>
                     {(selected.totals.unknownM ?? 0) > 0 && <p className="unknown-warning">{t.unknownsAreNotGood}</p>}
-                    <p className="eta-note">{t.etaNotice}</p>
                   </div>
                 )}
               </aside>
@@ -562,7 +574,10 @@ function App() {
                 </>
               )}
             </section>}
+
+            {/* Row 4: Technical details + single muted honesty strip */}
             <TechnicalDetails data={data} language={language} />
+            <p className="honesty-strip">{t.honestyStrip}</p>
           </section>
         )}
       </main>

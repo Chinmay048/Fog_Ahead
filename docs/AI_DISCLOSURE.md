@@ -38,3 +38,4 @@
 | Antigravity (Gemini Hydrogen) | Implement Spec A dark-ink Bayer 8x8 dither UI, self-hosted fonts, FogStrip, RouteMap dither ribbons, and WindowsChart | 2026-12-19 |
 | Antigravity (Gemini Hydrogen) | Convert UI to pure white theme and add contained 2x2 Bayer HeroDitherBanner using extracted hero-fog.webp | 2026-12-19 |
 | Antigravity (Gemini Hydrogen) | Redesign FogAhead frontend into pure-white minimalist instrument with feathered Bayer hero, zero-overlap command dock, and 2-column workspace | 2026-12-19 |
+| Antigravity (Gemini Hydrogen) | Restore Bayer hero artwork with road fallback and visibility key, fix windows sweep date, align 2-column card hierarchy and mobile layout | 2026-12-19 |

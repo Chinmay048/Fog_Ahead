@@ -70,30 +70,41 @@ export function FogStrip({ data, departures, language, onSelectDeparture }: Prop
         drawDitherRect(ctx, band, x1, y, Math.max(1, x2 - x1), rowH, 2)
       })
 
-      ctx.strokeStyle = hovered?.rowIndex === rIdx ? '#0D9488' : '#E5E7EB'
+      ctx.strokeStyle = hovered?.rowIndex === rIdx ? '#0D9488' : '#E2E8F0'
       ctx.lineWidth = 1
       ctx.strokeRect(padX + 0.5, y + 0.5, barW - 1, rowH - 1)
     })
 
-    // 50 km ticks
+    // Dynamic km ticks: skip any intermediate tick within 56px of final route-end label
+    const isNarrow = logicalWidth < 480
+    const stepKm = isNarrow ? 100 : 50
+    const endX = padX + barW
     ctx.strokeStyle = '#CBD5E1'
     ctx.fillStyle = '#475569'
     ctx.font = '400 10px "JetBrains Mono", monospace'
     ctx.beginPath()
     ctx.moveTo(padX, axisY)
-    ctx.lineTo(padX + barW, axisY)
+    ctx.lineTo(endX, axisY)
     ctx.stroke()
+
     ticksKm.forEach((km, idx) => {
+      const isFirst = idx === 0
+      const isLast = idx === ticksKm.length - 1
       const x = padX + ((km * 1000) / totalM) * barW
+
+      if (!isFirst && !isLast) {
+        if (km % stepKm !== 0) return
+        if (endX - x < 56) return
+      }
+
       ctx.beginPath()
       ctx.moveTo(x, axisY - 4)
       ctx.lineTo(x, axisY + 4)
       ctx.stroke()
-      if (idx === 0 || idx === ticksKm.length - 1 || km % 50 === 0) {
-        const label = `${km} km`
-        const alignX = idx === ticksKm.length - 1 ? Math.max(padX, x - 34) : x
-        ctx.fillText(label, alignX, axisY + 15)
-      }
+
+      const label = `${km} km`
+      const alignX = isLast ? Math.max(padX, x - 42) : x
+      ctx.fillText(label, alignX, axisY + 15)
     })
   }, [axisY, data.route.segments, departures, hovered, language, logicalHeight, rowCount, ticksKm, totalM])
 
@@ -132,11 +143,14 @@ export function FogStrip({ data, departures, language, onSelectDeparture }: Prop
           <p className="section-kicker">{t.stripTitle}</p>
           <div className="fog-strip-endpoints">
             <strong>{data.origin.name}</strong>
-            <span className="mono-num">{formatKm(totalM, language)}</span>
+            <span aria-hidden="true">→</span>
             <strong>{data.destination.name}</strong>
           </div>
         </div>
-        <span className="fog-strip-hint">{t.stripHint}</span>
+        <div className="fog-strip-meta">
+          <span className="fog-strip-dist-pill mono-num">{formatKm(totalM, language)}</span>
+          <span className="fog-strip-hint">{t.stripHint}</span>
+        </div>
       </div>
       <canvas
         ref={canvasRef}
@@ -148,20 +162,28 @@ export function FogStrip({ data, departures, language, onSelectDeparture }: Prop
         onClick={(e) => handlePointer(e.clientX, e.clientY, true)}
       />
       {seg && assessment && (
-        <div className="fog-strip-inspector" role="status" aria-live="polite">
-          <span>
-            <b>{(seg.startM / 1000).toFixed(0)}–{(seg.endM / 1000).toFixed(0)} km</b>
-            {' · '}
-            {bandLabel(BANDS.includes(assessment.band) ? assessment.band : 'unknown', language)}
-          </span>
-          <span className="mono-num">
-            {t.arrival}: {formatIst(assessment.etaMidpointUtc, language)}
-          </span>
-          <span className="mono-num">
-            {assessment.forecastValidUtc ? `${t.fetched}: ${formatIst(assessment.forecastValidUtc, language)}` : t.notSupplied}
-          </span>
-          <span className="mono-num">{formatVisibility(assessment.visibilityM, language)}</span>
-        </div>
+        <dl className="fog-strip-inspector" role="status" aria-live="polite">
+          <div>
+            <dt>{t.segmentLabel}</dt>
+            <dd className="mono-num">
+              {(seg.startM / 1000).toFixed(0)}–{(seg.endM / 1000).toFixed(0)} km · {bandLabel(BANDS.includes(assessment.band) ? assessment.band : 'unknown', language)}
+            </dd>
+          </div>
+          <div>
+            <dt>{t.visibilityLabel}</dt>
+            <dd className="mono-num">{formatVisibility(assessment.visibilityM, language)}</dd>
+          </div>
+          <div>
+            <dt>{t.arrival}</dt>
+            <dd className="mono-num">{formatIst(assessment.etaMidpointUtc, language)}</dd>
+          </div>
+          <div>
+            <dt>{t.forecastHourLabel}</dt>
+            <dd className="mono-num">
+              {assessment.forecastValidUtc ? formatIst(assessment.forecastValidUtc, language) : t.notSupplied}
+            </dd>
+          </div>
+        </dl>
       )}
     </section>
   )

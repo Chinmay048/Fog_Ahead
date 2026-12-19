@@ -9,6 +9,10 @@ interface Props {
   data: AnalyzeResponse
   departureIndex: number
   language: Language
+  onShare: () => void
+  shareStatus: 'idle' | 'copied'
+  onLoadRecorded: () => void
+  onLoadPartial?: () => void
 }
 
 const translations = {
@@ -20,12 +24,12 @@ const translations = {
     reducedLabel: 'reduced visibility (1 to 5 km)',
     clearLabel: 'clear (5 km+)',
     denseLine: 'below 1 km (fog)',
-    noDenseLine: 'No fog (<1 km) forecast along route',
+    noDenseLine: 'No fog (<1 km) forecast along route · forecast estimates only.',
     coverageLimited: 'Forecast coverage is limited. Check official advisories before travel.',
-    reasonClear: 'The forecast indicates no fog (<1 km) along this route. These are forecast estimates.',
-    reasonCaution: 'The forecast indicates reduced visibility or patchy fog along this route. These are forecast estimates.',
     recordedBadge: 'Recorded capture',
     copied: 'Copied',
+    recordedTrigger: 'Delhi–Agra recorded (19 Dec)',
+    partialTrigger: 'Partial data example',
   },
   hi: {
     verdict: 'पूर्वानुमान सारांश',
@@ -35,16 +39,24 @@ const translations = {
     reducedLabel: 'कम दृश्यता (1 से 5 किमी)',
     clearLabel: 'साफ़ (5 किमी+)',
     denseLine: '1 किमी से कम (कोहरा)',
-    noDenseLine: 'रास्ते पर कोहरा (<1 किमी) अनुमानित नहीं',
+    noDenseLine: 'रास्ते पर कोहरा (<1 किमी) अनुमानित नहीं · केवल पूर्वानुमान अनुमान।',
     coverageLimited: 'पूर्वानुमान कवरेज सीमित है। यात्रा से पहले आधिकारिक सलाह देखें।',
-    reasonClear: 'पूर्वानुमान के अनुसार रास्ते पर कोहरा (<1 किमी) अपेक्षित नहीं है। यह पूर्वानुमान अनुमान है।',
-    reasonCaution: 'पूर्वानुमान के अनुसार रास्ते पर कम दृश्यता या छिट-पुट कोहरा अपेक्षित है। यह पूर्वानुमान अनुमान है।',
     recordedBadge: 'रिकॉर्ड किया गया कैप्चर',
     copied: 'कॉपी हो गया',
+    recordedTrigger: 'दिल्ली–आगरा रिकॉर्ड (19 दिसं)',
+    partialTrigger: 'आंशिक डेटा उदाहरण',
   },
 } as const
 
-export function VerdictCard({ data, departureIndex, language }: Props) {
+export function VerdictCard({
+  data,
+  departureIndex,
+  language,
+  onShare,
+  shareStatus,
+  onLoadRecorded,
+  onLoadPartial,
+}: Props) {
   const [copiedId, setCopiedId] = useState(false)
   const verdict = getVerdict(data, departureIndex)
   const vCopy = translations[language]
@@ -78,55 +90,62 @@ export function VerdictCard({ data, departureIndex, language }: Props) {
 
   return (
     <section className={`verdict-card verdict-${verdict.level}`} aria-labelledby="verdict-heading">
+      <div className="verdict-top-bar">
+        <span className="verdict-kicker">{vCopy.verdict} · {vCopy[verdict.title as keyof typeof vCopy]}</span>
+        <button className="share-button" type="button" onClick={onShare}>
+          {shareStatus === 'copied' ? t.copied : t.share}
+        </button>
+      </div>
+
       <div className="verdict-main">
-        <div className="verdict-stat-row">
-          <div className="verdict-headline-metric">
-            <span className="verdict-kicker">{vCopy.verdict} · {vCopy[verdict.title as keyof typeof vCopy]}</span>
-            <h2 id="verdict-heading" className="verdict-big-figure mono-num">
-              <span>{formatKm(reducedM, language)}</span>
-              <small>{vCopy.reducedLabel}</small>
-              <span className="verdict-vs" aria-hidden="true">/</span>
-              <span className="verdict-clear-fig">{formatKm(clearM, language)}</span>
-              <small>{vCopy.clearLabel}</small>
-            </h2>
-          </div>
-        </div>
+        <h2 id="verdict-heading" className="verdict-big-figure mono-num">
+          <span>{formatKm(reducedM, language)}</span>
+          <small>{vCopy.reducedLabel}</small>
+          <span className="verdict-vs" aria-hidden="true">/</span>
+          <span className="verdict-clear-fig">{formatKm(clearM, language)}</span>
+          <small>{vCopy.clearLabel}</small>
+        </h2>
         <p className={`verdict-dense-line${denseM > 0 ? ' is-dense' : ''}`}>
           <span className="mono-num">
-            {denseM > 0 ? `${formatKm(denseM, language)} ${vCopy.denseLine}` : vCopy.noDenseLine}
+            {dep.totals.coverage < 0.8
+              ? vCopy.coverageLimited
+              : denseM > 0
+                ? `${formatKm(denseM, language)} ${vCopy.denseLine}`
+                : vCopy.noDenseLine}
           </span>
-        </p>
-        <p className="verdict-reason">
-          {dep.totals.coverage >= 0.8
-            ? (verdict.level === 'go' ? vCopy.reasonClear : vCopy.reasonCaution)
-            : vCopy.coverageLimited}
         </p>
       </div>
 
       <div className="proof-bar" aria-label={t.dataSource}>
-        <span className="proof-item mono-num">
-          <span>ID: {data.requestId.slice(0, 12)}</span>
-          <button
-            type="button"
-            className="proof-copy-btn"
-            onClick={() => void copyRequestId()}
-            aria-label={`${t.copyId}: ${data.requestId}`}
-          >
-            {copiedId ? vCopy.copied : t.copyId}
-          </button>
-        </span>
-        <span className="proof-sep" aria-hidden="true">·</span>
-        <span className="proof-item mono-num">{routeSourceLabel}</span>
-        <span className="proof-sep" aria-hidden="true">·</span>
-        <span className="proof-item mono-num">{providerLabel}</span>
-        {data.dataMode === 'recorded' && (
-          <>
-            <span className="proof-sep" aria-hidden="true">·</span>
-            <span className="proof-badge mono-num">
-              {vCopy.recordedBadge}: {data.forecast.recordedProvenance?.capturedAtUtc ? formatIst(data.forecast.recordedProvenance.capturedAtUtc, language) : data.forecast.fetchedAtUtc}
-            </span>
-          </>
-        )}
+        <div className="proof-meta">
+          <span className="proof-item mono-num">
+            <span>ID: {data.requestId.slice(0, 12)}</span>
+            <button
+              type="button"
+              className="proof-copy-btn"
+              onClick={() => void copyRequestId()}
+              aria-label={`${t.copyId}: ${data.requestId}`}
+            >
+              {copiedId ? vCopy.copied : t.copyId}
+            </button>
+          </span>
+          <span className="proof-sep" aria-hidden="true">·</span>
+          <span className="proof-item mono-num">{routeSourceLabel} · {providerLabel}</span>
+          {data.dataMode === 'recorded' && (
+            <>
+              <span className="proof-sep" aria-hidden="true">·</span>
+              <span className="proof-badge mono-num">
+                {vCopy.recordedBadge}: {data.forecast.recordedProvenance?.capturedAtUtc ? formatIst(data.forecast.recordedProvenance.capturedAtUtc, language) : data.forecast.fetchedAtUtc}
+              </span>
+            </>
+          )}
+        </div>
+        <div className="proof-triggers">
+          <button type="button" className="text-link-btn" onClick={onLoadRecorded}>{vCopy.recordedTrigger}</button>
+          {onLoadPartial && (
+            <button type="button" className="text-link-btn" onClick={onLoadPartial}>{vCopy.partialTrigger}</button>
+          )}
+        </div>
       </div>
     </section>
   )

@@ -40,7 +40,7 @@ export function RouteMap({ data, departureIndex, language, badgeLabel }: Props) 
     }
     let map: MapLibreMap
     try {
-      map = new maplibregl.Map({ container: container.current, style, center: [77.625, 27.92], zoom: 6, attributionControl: { compact: true }, cooperativeGestures: true })
+      map = new maplibregl.Map({ container: container.current, style, center: [77.625, 27.92], zoom: 6, attributionControl: { compact: true } })
       mapRef.current = map
     } catch {
       queueMicrotask(() => setMapFailed(true))
