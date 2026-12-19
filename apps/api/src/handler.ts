@@ -32,7 +32,12 @@ import {
 } from "./weatherCache.js";
 import { searchIndiaPlaces, validatePlacesQuery } from "./placeSearch.js";
 import { buildWindowsSummary, validateWindowsRequest } from "./windows.js";
-import { createFogAlert, validateCreateAlertRequest, type CreateFogAlertDeps } from "./alerts.js";
+import {
+  createFogAlert,
+  DuplicateAlertError,
+  validateCreateAlertRequest,
+  type CreateFogAlertDeps,
+} from "./alerts.js";
 
 export const FIXED_LIMITATIONS: string[] = [
   "Forecast visibility is model output, not observed road visibility.",
@@ -327,12 +332,21 @@ export function createHandler(deps: HandlerDeps = {}) {
           errorCode = validated.code;
           return jsonResponse(statusCode, buildErrorBody(requestId, validated.code, validated.message));
         }
-        const created = await createFogAlert(validated.value, {
-          nowMs: nowMsFn(),
-          ...deps.createFogAlertDeps,
-        });
-        statusCode = 201;
-        return jsonResponse(201, created);
+        try {
+          const created = await createFogAlert(validated.value, {
+            nowMs: nowMsFn(),
+            ...deps.createFogAlertDeps,
+          });
+          statusCode = 201;
+          return jsonResponse(201, created);
+        } catch (err) {
+          if (err instanceof DuplicateAlertError) {
+            statusCode = 400;
+            errorCode = "INVALID_REQUEST";
+            return jsonResponse(400, buildErrorBody(requestId, "INVALID_REQUEST", err.message));
+          }
+          throw err;
+        }
       }
 
       if (rawPath !== "/v1/analyze" && rawPath !== "/v1/windows") {

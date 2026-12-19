@@ -160,6 +160,12 @@ export async function runAlertChecker(deps: AlertCheckerDeps = {}): Promise<Aler
           TopicArn: topicArn,
           Subject: `FogAhead alert: ${lowerVisKm.toFixed(0)} km forecast <1 km visibility`,
           Message: message,
+          MessageAttributes: {
+            alertId: {
+              DataType: "String",
+              StringValue: alert.alertId,
+            },
+          },
         })
       );
 

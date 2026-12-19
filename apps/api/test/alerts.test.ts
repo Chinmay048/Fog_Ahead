@@ -92,20 +92,57 @@ describe("POST /v1/alerts", () => {
     const body = JSON.parse(res.body) as { alertId: string; status: string; expiresAt: string };
     expect(body.alertId).toBe("alert-123");
     expect(body.status).toBe("pending_confirmation");
-    expect(body.expiresAt).toBe("2026-12-21T06:00:00Z");
+    expect(body.expiresAt).toBe("2026-12-27T00:00:00Z");
 
     expect(ddbSend).toHaveBeenCalledTimes(1);
     const putCmd = ddbSend.mock.calls[0][0] as PutItemCommand;
     expect(putCmd).toBeInstanceOf(PutItemCommand);
     expect(putCmd.input.Item?.email?.S).toBe("driver@example.com");
     expect(putCmd.input.Item?.notified?.BOOL).toBe(false);
-    expect(putCmd.input.Item?.expiresAt?.N).toBe(String(Math.floor(DEP_MS / 1000) + 86400));
+    expect(putCmd.input.Item?.expiresAt?.N).toBe(String(Math.floor(NOW_MS / 1000) + 7 * 86400));
 
     expect(snsSend).toHaveBeenCalledTimes(1);
     const subCmd = snsSend.mock.calls[0][0] as SubscribeCommand;
     expect(subCmd).toBeInstanceOf(SubscribeCommand);
     expect(subCmd.input.Protocol).toBe("email");
     expect(subCmd.input.Endpoint).toBe("driver@example.com");
+    expect(subCmd.input.Attributes).toEqual({
+      FilterPolicy: JSON.stringify({ alertId: ["alert-123"] }),
+      FilterPolicyScope: "MessageAttributes",
+    });
+  });
+
+  it("rejects duplicate pending alert for same email and corridor with 400", async () => {
+    const condErr = new Error("Conditional check failed");
+    condErr.name = "ConditionalCheckFailedException";
+    const ddbSend = vi.fn().mockRejectedValue(condErr);
+    const snsSend = vi.fn();
+
+    const handler = createHandler({
+      nowMs: () => NOW_MS,
+      nowUtc: () => NOW_ISO,
+      createFogAlertDeps: {
+        tableName: "FogAlertsTable",
+        topicArn: "arn:aws:sns:ap-south-1:<REDACTED>:FogAlertsTopic",
+        ddb: { send: ddbSend },
+        sns: { send: snsSend },
+      },
+      logFn: () => {},
+    });
+
+    const res = await handler({
+      requestContext: { requestId: "req-dup", http: { method: "POST", path: "/v1/alerts" } },
+      body: JSON.stringify({
+        email: "driver@example.com",
+        originId: "delhi-kashmere-gate",
+        destinationId: "agra-fort",
+        departureIso: DEP_ISO,
+      }),
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).error.code).toBe("INVALID_REQUEST");
+    expect(snsSend).not.toHaveBeenCalled();
   });
 
   it("returns 400 on invalid email without calling DynamoDB or SNS", async () => {
@@ -195,7 +232,11 @@ describe("runAlertChecker", () => {
     expect(summary.scanned).toBe(1);
     expect(summary.triggered).toBe(1);
     expect(snsSend).toHaveBeenCalledTimes(1);
-    expect(snsSend.mock.calls[0][0]).toBeInstanceOf(PublishCommand);
+    const pubCmd = snsSend.mock.calls[0][0] as PublishCommand;
+    expect(pubCmd).toBeInstanceOf(PublishCommand);
+    expect(pubCmd.input.MessageAttributes).toEqual({
+      alertId: { DataType: "String", StringValue: "alert-1" },
+    });
     const updateCall = ddbSend.mock.calls.find((c) => c[0] instanceof UpdateItemCommand);
     expect(updateCall).toBeDefined();
   });

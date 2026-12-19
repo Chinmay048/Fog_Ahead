@@ -130,6 +130,9 @@ export function AlertSignup({ data, departureIso }: AlertSignupProps) {
               {errorMsg}
             </span>
           )}
+          <span style={{ width: '100%', color: 'var(--muted, #4b5563)', fontSize: '0.75rem' }}>
+            Used only to send this alert; deleted after 7 days. / केवल यह अलर्ट भेजने के लिए उपयोग किया जाता है; 7 दिनों के बाद हटा दिया जाता है।
+          </span>
         </>
       )}
     </form>

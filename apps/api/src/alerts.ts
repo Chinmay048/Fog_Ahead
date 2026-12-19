@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { DynamoDBClient, PutItemCommand } from "@aws-sdk/client-dynamodb";
 import { SNSClient, SubscribeCommand } from "@aws-sdk/client-sns";
 import type {
@@ -13,7 +13,14 @@ import { getPlace } from "./places.js";
 
 export const DEFAULT_ALERT_THRESHOLD_KM = 20;
 export const MAX_ALERT_HORIZON_MS = 48 * 3600 * 1000;
-export const ALERT_TTL_AFTER_DEPARTURE_S = 24 * 3600;
+export const ALERT_TTL_S = 7 * 24 * 3600;
+
+export class DuplicateAlertError extends Error {
+  constructor(message = "A pending alert already exists for this email and corridor.") {
+    super(message);
+    this.name = "DuplicateAlertError";
+  }
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/;
@@ -194,37 +201,57 @@ export async function createFogAlert(
   }
 
   const nowMs = deps.nowMs ?? Date.now();
-  const alertId = (deps.idFn ?? randomUUID)();
-  const expiresAtEpochS = Math.floor(input.departureMs / 1000) + ALERT_TTL_AFTER_DEPARTURE_S;
+  const corridorKey = `${input.origin.id}|${input.origin.position[0].toFixed(3)},${input.origin.position[1].toFixed(3)}|${input.destination.id}|${input.destination.position[0].toFixed(3)},${input.destination.position[1].toFixed(3)}`;
+  const alertId = (
+    deps.idFn ??
+    (() => createHash("sha256").update(`${input.email}|${corridorKey}`).digest("hex").slice(0, 32))
+  )();
+  const expiresAtEpochS = Math.floor(nowMs / 1000) + ALERT_TTL_S;
   const expiresAtIso = new Date(expiresAtEpochS * 1000).toISOString().replace(".000Z", "Z");
   const createdAtIso = new Date(nowMs).toISOString().replace(".000Z", "Z");
 
   const ddb = deps.ddb ?? new DynamoDBClient({});
   const sns = deps.sns ?? new SNSClient({});
 
-  await ddb.send(
-    new PutItemCommand({
-      TableName: tableName,
-      Item: {
-        alertId: { S: alertId },
-        email: { S: input.email },
-        origin: { S: JSON.stringify(input.origin) },
-        destination: { S: JSON.stringify(input.destination) },
-        departureIso: { S: input.departureIso },
-        departureMs: { N: String(input.departureMs) },
-        thresholdKm: { N: String(input.thresholdKm) },
-        notified: { BOOL: false },
-        createdAt: { S: createdAtIso },
-        expiresAt: { N: String(expiresAtEpochS) },
-      },
-    })
-  );
+  try {
+    await ddb.send(
+      new PutItemCommand({
+        TableName: tableName,
+        ConditionExpression: "attribute_not_exists(alertId) OR notified = :t",
+        ExpressionAttributeValues: {
+          ":t": { BOOL: true },
+        },
+        Item: {
+          alertId: { S: alertId },
+          corridorKey: { S: corridorKey },
+          email: { S: input.email },
+          origin: { S: JSON.stringify(input.origin) },
+          destination: { S: JSON.stringify(input.destination) },
+          departureIso: { S: input.departureIso },
+          departureMs: { N: String(input.departureMs) },
+          thresholdKm: { N: String(input.thresholdKm) },
+          notified: { BOOL: false },
+          createdAt: { S: createdAtIso },
+          expiresAt: { N: String(expiresAtEpochS) },
+        },
+      })
+    );
+  } catch (err) {
+    if (err instanceof Error && err.name === "ConditionalCheckFailedException") {
+      throw new DuplicateAlertError();
+    }
+    throw err;
+  }
 
   await sns.send(
     new SubscribeCommand({
       TopicArn: topicArn,
       Protocol: "email",
       Endpoint: input.email,
+      Attributes: {
+        FilterPolicy: JSON.stringify({ alertId: [alertId] }),
+        FilterPolicyScope: "MessageAttributes",
+      },
     })
   );
 
