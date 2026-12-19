@@ -9,7 +9,7 @@ import {
 import { getPlace, isValidCoordinate } from "./places.js";
 
 const MAX_BODY_BYTES = 10 * 1024;
-const PAST_GRACE_MS = 3_600_000;
+export const PAST_GRACE_MS = 3_600_000;
 const ISO_UTC_Z_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 
 export function errorHttpStatus(code: ErrorCode): number {
@@ -60,7 +60,7 @@ export type ValidationResult =
   | { ok: true; value: AnalyzeRequest; origin: Place; destination: Place }
   | { ok: false; statusCode: number; body: ErrorResponse };
 
-function parseUtcZ(ts: unknown): number | null {
+export function parseUtcZ(ts: unknown): number | null {
   if (typeof ts !== "string" || !ISO_UTC_Z_RE.test(ts)) {
     return null;
   }
@@ -68,16 +68,16 @@ function parseUtcZ(ts: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-export function validateAnalyzeRequest(
-  rawBody: string | null | undefined,
-  deps: { requestId: string; nowUtc: string; maxHorizonH?: number }
-): ValidationResult {
-  const { requestId, nowUtc } = deps;
-  const maxHorizonH =
-    deps.maxHorizonH !== undefined && Number.isFinite(deps.maxHorizonH) && deps.maxHorizonH > 0
-      ? deps.maxHorizonH
-      : 72;
+export function resolveHorizonHours(maxHorizonH?: number): number {
+  return maxHorizonH !== undefined && Number.isFinite(maxHorizonH) && maxHorizonH > 0
+    ? maxHorizonH
+    : 72;
+}
 
+export function parseJsonRequestEnvelope(
+  rawBody: string | null | undefined,
+  requestId: string
+): { ok: true; obj: Record<string, unknown> } | { ok: false; statusCode: number; body: ErrorResponse } {
   if (typeof rawBody !== "string" || rawBody.trim().length === 0) {
     return makeErrorResponse(requestId, "INVALID_REQUEST", "Request body is required.");
   }
@@ -102,7 +102,6 @@ export function validateAnalyzeRequest(
   }
 
   const obj = parsed as Record<string, unknown>;
-
   if (obj.schemaVersion !== SCHEMA_VERSION) {
     return makeErrorResponse(
       requestId,
@@ -111,6 +110,13 @@ export function validateAnalyzeRequest(
     );
   }
 
+  return { ok: true, obj };
+}
+
+export function validatePlaces(
+  obj: Record<string, unknown>,
+  requestId: string
+): { ok: true; origin: Place; destination: Place } | { ok: false; statusCode: number; body: ErrorResponse } {
   if (typeof obj.originId !== "string" || obj.originId.length === 0) {
     return makeErrorResponse(requestId, "INVALID_REQUEST", "originId must be a non-empty string.");
   }
@@ -144,6 +150,52 @@ export function validateAnalyzeRequest(
   if (!isValidCoordinate(origin.position) || !isValidCoordinate(destination.position)) {
     return makeErrorResponse(requestId, "INVALID_REQUEST", "Place coordinates are invalid.");
   }
+
+  return { ok: true, origin, destination };
+}
+
+export function validateRequestOptions(
+  obj: Record<string, unknown>,
+  requestId: string
+): { ok: true; options: AnalyzeRequest["options"] } | { ok: false; statusCode: number; body: ErrorResponse } {
+  if (obj.options === undefined) {
+    return { ok: true, options: undefined };
+  }
+  if (typeof obj.options !== "object" || obj.options === null || Array.isArray(obj.options)) {
+    return makeErrorResponse(requestId, "INVALID_REQUEST", "options must be an object.");
+  }
+  const opts = obj.options as Record<string, unknown>;
+  if (opts.sampleIntervalM !== undefined) {
+    if (
+      typeof opts.sampleIntervalM !== "number" ||
+      !Number.isFinite(opts.sampleIntervalM) ||
+      opts.sampleIntervalM <= 0
+    ) {
+      return makeErrorResponse(
+        requestId,
+        "INVALID_REQUEST",
+        "options.sampleIntervalM must be a positive finite number."
+      );
+    }
+    return { ok: true, options: { sampleIntervalM: opts.sampleIntervalM } };
+  }
+  return { ok: true, options: {} };
+}
+
+export function validateAnalyzeRequest(
+  rawBody: string | null | undefined,
+  deps: { requestId: string; nowUtc: string; maxHorizonH?: number }
+): ValidationResult {
+  const { requestId, nowUtc } = deps;
+  const maxHorizonH = resolveHorizonHours(deps.maxHorizonH);
+
+  const env = parseJsonRequestEnvelope(rawBody, requestId);
+  if (!env.ok) return env;
+  const { obj } = env;
+
+  const placesRes = validatePlaces(obj, requestId);
+  if (!placesRes.ok) return placesRes;
+  const { origin, destination } = placesRes;
 
   if (!Array.isArray(obj.departures) || obj.departures.length !== 2) {
     return makeErrorResponse(
@@ -194,29 +246,9 @@ export function validateAnalyzeRequest(
     dataMode = obj.dataMode;
   }
 
-  let options: AnalyzeRequest["options"];
-  if (obj.options !== undefined) {
-    if (typeof obj.options !== "object" || obj.options === null || Array.isArray(obj.options)) {
-      return makeErrorResponse(requestId, "INVALID_REQUEST", "options must be an object.");
-    }
-    const opts = obj.options as Record<string, unknown>;
-    if (opts.sampleIntervalM !== undefined) {
-      if (
-        typeof opts.sampleIntervalM !== "number" ||
-        !Number.isFinite(opts.sampleIntervalM) ||
-        opts.sampleIntervalM <= 0
-      ) {
-        return makeErrorResponse(
-          requestId,
-          "INVALID_REQUEST",
-          "options.sampleIntervalM must be a positive finite number."
-        );
-      }
-      options = { sampleIntervalM: opts.sampleIntervalM };
-    } else {
-      options = {};
-    }
-  }
+  const optsRes = validateRequestOptions(obj, requestId);
+  if (!optsRes.ok) return optsRes;
+  const options = optsRes.options;
 
   return {
     ok: true,

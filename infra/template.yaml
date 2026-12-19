@@ -78,6 +78,12 @@ Resources:
             ApiId: !Ref FogAheadHttpApi
             Path: /v1/analyze
             Method: POST
+        WindowsPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogAheadHttpApi
+            Path: /v1/windows
+            Method: POST
         HealthGet:
           Type: HttpApi
           Properties:

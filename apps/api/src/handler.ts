@@ -7,9 +7,11 @@ import {
   type DataMode,
   type ErrorCode,
   type ErrorResponse,
+  type Place,
   type RouteSource,
   type Warning,
   type WarningCode,
+  type WindowsResponse,
 } from "@fogahead/contracts";
 import {
   DEFAULT_ENGINE_CONFIG,
@@ -22,6 +24,7 @@ import { resolveRoute, type ResolveRouteDeps } from "./routing/index.js";
 import type { RoutingResult } from "./routing/types.js";
 import { errorHttpStatus, makeErrorResponse, validateAnalyzeRequest } from "./validate.js";
 import { fetchOpenMeteoForecast, type WeatherResult } from "./weather/openMeteo.js";
+import { buildWindowsSummary, validateWindowsRequest } from "./windows.js";
 
 export const FIXED_LIMITATIONS: string[] = [
   "Forecast visibility is model output, not observed road visibility.",
@@ -102,6 +105,19 @@ function buildErrorBody(
   };
 }
 
+const MAX_ROUTE_DISTANCE_M = 600_000;
+
+function buildEngineConfig(sampleIntervalM?: number): EngineConfig {
+  return {
+    ...DEFAULT_ENGINE_CONFIG,
+    ...(sampleIntervalM !== undefined
+      ? {
+          sampleIntervalM: Math.max(2_000, Math.min(25_000, sampleIntervalM)),
+        }
+      : {}),
+  };
+}
+
 export function createHandler(deps: HandlerDeps = {}) {
   const nowUtcFn = deps.nowUtc ?? (() => new Date().toISOString().replace(".000Z", "Z"));
   const nowMsFn = deps.nowMs ?? (() => Date.now());
@@ -109,6 +125,84 @@ export function createHandler(deps: HandlerDeps = {}) {
   const fetchWeatherFn = deps.fetchWeatherFn ?? fetchOpenMeteoForecast;
   const loadFixtureFn = deps.loadFixtureFn ?? defaultLoadFixture;
   const logFn = deps.logFn ?? ((line: string) => console.log(line));
+
+  async function resolvePlanAndWeather(args: {
+    requestId: string;
+    origin: Place;
+    destination: Place;
+    nowUtc: string;
+    cfg: EngineConfig;
+  }) {
+    const { requestId, origin, destination, nowUtc, cfg } = args;
+    const routeStart = nowMsFn();
+    const routeRes = await resolveRouteFn(origin, destination, { nowUtc });
+    const routingMs = Math.max(0, nowMsFn() - routeStart);
+
+    if (!routeRes.ok) {
+      return {
+        ok: false as const,
+        errRes: makeErrorResponse(
+          requestId,
+          routeRes.code,
+          routeRes.message,
+          routeRes.retryable,
+          routeRes.details
+        ),
+        routeSource: null as RouteSource | null,
+      };
+    }
+
+    const routeSource = routeRes.route.source;
+    if (
+      routeRes.route.totalDistanceM !== null &&
+      routeRes.route.totalDistanceM > MAX_ROUTE_DISTANCE_M
+    ) {
+      const routeKm = Math.round(routeRes.route.totalDistanceM / 1000);
+      return {
+        ok: false as const,
+        errRes: makeErrorResponse(
+          requestId,
+          "INVALID_REQUEST",
+          `Route distance (${routeKm} km) exceeds the 600 km limit.`
+        ),
+        routeSource,
+      };
+    }
+
+    const planStart = nowMsFn();
+    const plan = planSamples(routeRes.route, cfg);
+    const planMs = Math.max(0, nowMsFn() - planStart);
+
+    const weatherStart = nowMsFn();
+    const weatherRes: WeatherResult = await fetchWeatherFn({
+      segments: plan.segments,
+      nowUtc,
+    });
+    const forecastMs = Math.max(0, nowMsFn() - weatherStart);
+
+    if (!weatherRes.ok) {
+      return {
+        ok: false as const,
+        errRes: makeErrorResponse(
+          requestId,
+          weatherRes.code,
+          weatherRes.message,
+          weatherRes.retryable
+        ),
+        routeSource,
+      };
+    }
+
+    return {
+      ok: true as const,
+      routeRes,
+      plan,
+      weatherRes,
+      routingMs,
+      planMs,
+      forecastMs,
+    };
+  }
 
   return async function handleEvent(event: unknown): Promise<HttpApiV2Result> {
     const startMs = nowMsFn();
@@ -139,7 +233,7 @@ export function createHandler(deps: HandlerDeps = {}) {
         return jsonResponse(200, { status: "ok", schemaVersion: SCHEMA_VERSION });
       }
 
-      if (rawPath !== "/v1/analyze") {
+      if (rawPath !== "/v1/analyze" && rawPath !== "/v1/windows") {
         statusCode = 404;
         errorCode = "INVALID_REQUEST";
         return jsonResponse(
@@ -153,7 +247,7 @@ export function createHandler(deps: HandlerDeps = {}) {
         errorCode = "INVALID_REQUEST";
         return jsonResponse(
           405,
-          buildErrorBody(requestId, "INVALID_REQUEST", `Method ${method || "UNKNOWN"} not allowed on /v1/analyze.`)
+          buildErrorBody(requestId, "INVALID_REQUEST", `Method ${method || "UNKNOWN"} not allowed on ${rawPath}.`)
         );
       }
 
@@ -166,10 +260,98 @@ export function createHandler(deps: HandlerDeps = {}) {
 
       const nowUtc = nowUtcFn();
       const envHorizon = process.env.MAX_HORIZON_H ? Number(process.env.MAX_HORIZON_H) : undefined;
+      const maxHorizonH = deps.maxHorizonH ?? envHorizon;
+
+      if (rawPath === "/v1/windows") {
+        const winValidation = validateWindowsRequest(rawBody, {
+          requestId,
+          nowUtc,
+          maxHorizonH,
+        });
+        if (!winValidation.ok) {
+          statusCode = winValidation.statusCode;
+          errorCode = winValidation.body.error.code;
+          return jsonResponse(statusCode, winValidation.body);
+        }
+
+        dataMode = "live";
+        const cfg = buildEngineConfig(winValidation.value.options?.sampleIntervalM);
+        const fetched = await resolvePlanAndWeather({
+          requestId,
+          origin: winValidation.origin,
+          destination: winValidation.destination,
+          nowUtc,
+          cfg,
+        });
+
+        if (!fetched.ok) {
+          routeSource = fetched.routeSource;
+          statusCode = fetched.errRes.statusCode;
+          errorCode = fetched.errRes.body.error.code;
+          return jsonResponse(statusCode, fetched.errRes.body);
+        }
+
+        const { routeRes, plan, weatherRes, routingMs, planMs, forecastMs } = fetched;
+        routeSource = routeRes.route.source;
+
+        const evalStart = nowMsFn();
+        const summary = buildWindowsSummary({
+          route: routeRes.route,
+          plan,
+          departures: winValidation.departures,
+          forecast: weatherRes.table,
+          nowUtc,
+          cfg,
+        });
+        const engineMs = planMs + Math.max(0, nowMsFn() - evalStart);
+
+        const warningMap = new Map<WarningCode, Warning>();
+        for (const w of [...routeRes.warnings, ...weatherRes.warnings, ...summary.warnings]) {
+          warningMap.set(w.code, w);
+        }
+
+        const response: WindowsResponse = {
+          schemaVersion: SCHEMA_VERSION,
+          requestId,
+          dataMode: "live",
+          origin: winValidation.origin,
+          destination: winValidation.destination,
+          route: {
+            routeId: routeRes.route.routeId,
+            source: routeRes.route.source,
+            sourceLabel: routeRes.sourceLabel,
+            calculatedAtUtc: routeRes.calculatedAtUtc,
+            etaMethod: plan.etaMethod,
+            totalDistanceM: plan.totalDistanceM,
+            totalDurationS: routeRes.route.totalDurationS,
+            geometry: {
+              type: "LineString",
+              coordinates: routeRes.route.coordinates,
+            },
+            segments: plan.segments,
+            attribution: routeRes.attribution,
+          },
+          forecast: weatherRes.provenance,
+          departures: summary.departures,
+          recommendation: summary.recommendation,
+          warnings: Array.from(warningMap.values()),
+          limitations: FIXED_LIMITATIONS,
+          timing: {
+            totalMs: Math.max(0, nowMsFn() - startMs),
+            routingMs,
+            forecastMs,
+            engineMs,
+          },
+        };
+
+        statusCode = 200;
+        return jsonResponse(200, response);
+      }
+
       const validation = validateAnalyzeRequest(rawBody, {
         requestId,
         nowUtc,
-        maxHorizonH: deps.maxHorizonH ?? envHorizon,
+        maxHorizonH,
       });
 
       if (!validation.ok) {
@@ -211,77 +393,24 @@ export function createHandler(deps: HandlerDeps = {}) {
       }
 
       // Live mode
-      const cfg: EngineConfig = {
-        ...DEFAULT_ENGINE_CONFIG,
-        ...(req.options?.sampleIntervalM !== undefined
-          ? {
-              sampleIntervalM: Math.max(
-                2_000,
-                Math.min(25_000, req.options.sampleIntervalM)
-              ),
-            }
-          : {}),
-      };
-
-      const routeStart = nowMsFn();
-      const routeRes = await resolveRouteFn(validation.origin, validation.destination, {
+      const cfg = buildEngineConfig(req.options?.sampleIntervalM);
+      const fetched = await resolvePlanAndWeather({
+        requestId,
+        origin: validation.origin,
+        destination: validation.destination,
         nowUtc,
+        cfg,
       });
-      const routingMs = Math.max(0, nowMsFn() - routeStart);
 
-      if (!routeRes.ok) {
-        const errRes = makeErrorResponse(
-          requestId,
-          routeRes.code,
-          routeRes.message,
-          routeRes.retryable,
-          routeRes.details
-        );
-        statusCode = errRes.statusCode;
-        errorCode = errRes.body.error.code;
-        return jsonResponse(statusCode, errRes.body);
+      if (!fetched.ok) {
+        routeSource = fetched.routeSource;
+        statusCode = fetched.errRes.statusCode;
+        errorCode = fetched.errRes.body.error.code;
+        return jsonResponse(statusCode, fetched.errRes.body);
       }
 
+      const { routeRes, plan, weatherRes, routingMs, planMs, forecastMs } = fetched;
       routeSource = routeRes.route.source;
-
-      const MAX_ROUTE_DISTANCE_M = 600_000;
-      if (
-        routeRes.route.totalDistanceM !== null &&
-        routeRes.route.totalDistanceM > MAX_ROUTE_DISTANCE_M
-      ) {
-        const routeKm = Math.round(routeRes.route.totalDistanceM / 1000);
-        const errRes = makeErrorResponse(
-          requestId,
-          "INVALID_REQUEST",
-          `Route distance (${routeKm} km) exceeds the 600 km limit.`
-        );
-        statusCode = errRes.statusCode;
-        errorCode = errRes.body.error.code;
-        return jsonResponse(statusCode, errRes.body);
-      }
-
-      const engineStart0 = nowMsFn();
-      const plan = planSamples(routeRes.route, cfg);
-      const planMs = Math.max(0, nowMsFn() - engineStart0);
-
-      const weatherStart = nowMsFn();
-      const weatherRes: WeatherResult = await fetchWeatherFn({
-        segments: plan.segments,
-        nowUtc,
-      });
-      const forecastMs = Math.max(0, nowMsFn() - weatherStart);
-
-      if (!weatherRes.ok) {
-        const errRes = makeErrorResponse(
-          requestId,
-          weatherRes.code,
-          weatherRes.message,
-          weatherRes.retryable
-        );
-        statusCode = errRes.statusCode;
-        errorCode = errRes.body.error.code;
-        return jsonResponse(statusCode, errRes.body);
-      }
 
       const evalStart = nowMsFn();
       const evaluated = evaluate({
