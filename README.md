@@ -2,7 +2,9 @@
 
 **Compare the same drive at two departure times and see how many kilometres are forecast to sit in low visibility, at the moment you would actually be there.**
 
-Built during the WeMakeDevs x AWS Builder Center **Winter Hacks** (Dec 17-20, 2026). Status: in development; this README describes the design, and run instructions are added as each part lands.
+Built during the WeMakeDevs x AWS Builder Center **Winter Hacks** (Dec 17-20, 2026). FogAhead is a deployed web application that helps drivers compare forecast visibility conditions across different departure times on the same route.
+
+**Live application:** https://fog-ahead.amplify.app
 
 ## The problem
 
@@ -34,6 +36,23 @@ flowchart TD
 
 All analysis runs in the Lambda function, so there is one copy of the logic and no credentials in the browser. The engine is a pure function with no network access and an injected clock, which keeps results reproducible and testable.
 
+## AWS implementation
+
+FogAhead uses AWS managed services to host the application and process route analysis requests.
+
+| AWS service | Role in FogAhead |
+|---|---|
+| **AWS Amplify Hosting** | Hosts and serves the React frontend. |
+| **Amazon API Gateway (HTTP API)** | Exposes the backend endpoints and handles HTTP requests, CORS and request throttling. |
+| **AWS Lambda** | Runs the TypeScript backend and coordinates route analysis. |
+| **Amazon Location Service (Routes v2)** | Calculates route information and supports route-distance estimation. |
+| **Amazon CloudWatch Logs** | Stores structured backend logs for monitoring and debugging. |
+| **AWS SAM** | Defines, builds and deploys the serverless backend infrastructure. |
+
+**Lambda configuration:** Node.js 22 runtime, 512 MB memory and a 25-second timeout. CloudWatch log retention is configured for 14 days. API throttling is configured with a rate limit of 5 requests per second and a burst limit of 10.
+
+The Lambda function retrieves routing information and Open-Meteo visibility forecasts, then passes the data through the shared exposure engine to generate the comparison. API credentials and backend configuration remain server-side.
+
 ## What FogAhead does not claim
 
 - It does not measure road visibility. It shows **forecast** visibility from a weather model whose grid is coarser than the road.
@@ -56,7 +75,7 @@ Note: The deployed Lambda API returns `404 SAMPLE_NOT_AVAILABLE` for API-side `d
 - Data: Open-Meteo hourly visibility
 - Tests: Vitest
 
-## Planned repository layout
+## Repository structure
 
 ```
 apps/api          Lambda handler, validation, routing and weather adapters
@@ -103,8 +122,8 @@ npm run build
 
 ## API summary
 
-- `GET /v1/health` → `{ "status": "ok", "schemaVersion": "1.0" }`
-- `POST /v1/analyze` → Accepts `AnalyzeRequest` and returns `AnalyzeResponse` (or typed `ErrorResponse`). See `docs/PROVIDERS.md` for provider details.
+- `GET /v1/health` -> `{ "status": "ok", "schemaVersion": "1.0" }`
+- `POST /v1/analyze` -> Accepts `AnalyzeRequest` and returns `AnalyzeResponse` (or typed `ErrorResponse`). See `docs/PROVIDERS.md` for provider details.
 
 Example request (`fixtures/analyze.request.json`, `dataMode: "synthetic"`):
 
@@ -161,4 +180,19 @@ Frontend is hosted on AWS Amplify Hosting at `https://fog-ahead.amplify.app`.
 
 ## Credits and AI disclosure
 
-Weather data: Open-Meteo.com. Routing: Amazon Location Service. Basemap: OpenStreetMap contributors. See [docs/CREDITS.md](docs/CREDITS.md), [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md), and [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
+FogAhead was developed with assistance from AI tools for implementation,
+debugging, code review, testing, deployment support, and documentation.
+Tools used included Antigravity (Gemini), ChatGPT, GitHub Copilot SDK,
+Gemini Chat, Claude, and Cursor (Grok 4.6).
+
+AI tools were used as development aids; implementation and verification
+were performed against the project's code, tests, and deployment evidence.
+For the detailed tool-wise activity log, see
+[AI Tool Disclosure](docs/AI_DISCLOSURE.md).
+
+Weather data: [Open-Meteo](https://open-meteo.com/).
+Routing: Amazon Location Service.
+Basemap: OpenStreetMap contributors.
+
+See also [Credits](docs/CREDITS.md) and
+[Contributions](docs/CONTRIBUTIONS.md).
