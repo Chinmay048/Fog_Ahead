@@ -163,6 +163,76 @@ function App() {
     }
   }
 
+  const runQuickCompare = async () => {
+    const now = new Date()
+    const istBase = new Date(now.getTime() + IST_OFFSET_MS)
+    istBase.setUTCDate(istBase.getUTCDate() + 1)
+    const ymd = istBase.toISOString().slice(0, 10)
+    const aLocal = `${ymd}T06:30`
+    const bLocal = `${ymd}T10:00`
+    const aUtc = istLocalToUtc(aLocal)!
+    const bUtc = istLocalToUtc(bLocal)!
+    setMode('compare')
+    localStorage.setItem('fogahead-mode', 'compare')
+    setDepartureA(aLocal)
+    setDepartureB(bLocal)
+    setState('loading')
+    setError('')
+    try {
+      const result = await analyze({
+        schemaVersion: '1.0',
+        originId: origin,
+        destinationId: destination,
+        departures: [aUtc, bUtc],
+      })
+      setData(result)
+      setResultMode('compare')
+      setForecastWindow({
+        from: result.forecast.validFromUtc ? utcToIstLocal(result.forecast.validFromUtc) : '',
+        to: result.forecast.validToUtc ? utcToIstLocal(result.forecast.validToUtc) : '',
+      })
+      setState('ready')
+      setSelectedDeparture(0)
+    } catch (reason) {
+      const code = reason instanceof ApiRequestError ? reason.code : 'server'
+      const messages = {
+        timeout: t.apiTimeout, network: t.apiNetwork, not_configured: t.apiNotConfigured, server: t.apiServer, invalid_response: t.apiInvalidResponse,
+      }
+      setError(messages[code])
+      setState('error')
+    }
+  }
+
+  const runRecorded = async () => {
+    const aUtc = istLocalToUtc(departureA) ?? new Date().toISOString()
+    const bUtc = new Date(Date.parse(aUtc) + 3.5 * 3_600_000).toISOString()
+    setMode('compare')
+    localStorage.setItem('fogahead-mode', 'compare')
+    setState('loading')
+    setError('')
+    try {
+      const result = await analyze({
+        schemaVersion: '1.0',
+        originId: 'delhi-kashmere-gate',
+        destinationId: 'agra-fort',
+        departures: [aUtc, bUtc],
+        dataMode: 'recorded',
+      })
+      setData(result)
+      setResultMode('compare')
+      setForecastWindow(null)
+      setState('ready')
+      setSelectedDeparture(0)
+    } catch (reason) {
+      const code = reason instanceof ApiRequestError ? reason.code : 'server'
+      const messages = {
+        timeout: t.apiTimeout, network: t.apiNetwork, not_configured: t.apiNotConfigured, server: t.apiServer, invalid_response: t.apiInvalidResponse,
+      }
+      setError(messages[code])
+      setState('error')
+    }
+  }
+
   const shareResults = async () => {
     const url = `${window.location.origin}${window.location.pathname}${serializeAppSearch({
       demo: demoEnabled,
@@ -213,25 +283,58 @@ function App() {
       <main id="top" className="main-flow">
         <section className="controls-panel" aria-label={t.title}>
           <div className="route-card">
-            <ModeToggle mode={mode} language={language} onChange={changeMode} labels={{ singleMode: t.singleMode, compareMode: t.compareMode }} />
-            <LocationCombobox label={t.from} places={locations} value={origin} onChange={setOrigin} />
-            <button className="swap-button" type="button" aria-label={t.swap} onClick={() => { setOrigin(destination); setDestination(origin) }}>⇅ {t.swap}</button>
-            <LocationCombobox label={t.to} places={locations} value={destination} onChange={setDestination} />
-            <div className="corridor-chips" aria-label={t.popularCorridors}>
-              {popularCorridors.map((corridor) => <button type="button" key={corridor.label} onClick={() => { setOrigin(corridor.originId); setDestination(corridor.destinationId) }}>{corridor.label}</button>)}
+            <div className="controls-row-top">
+              <ModeToggle mode={mode} language={language} onChange={changeMode} labels={{ singleMode: t.singleMode, compareMode: t.compareMode }} />
+              <div className="route-pair">
+                <LocationCombobox label={t.from} places={locations} value={origin} onChange={setOrigin} />
+                <button className="swap-button" type="button" aria-label={t.swap} onClick={() => { setOrigin(destination); setDestination(origin) }}>⇅</button>
+                <LocationCombobox label={t.to} places={locations} value={destination} onChange={setDestination} />
+              </div>
+              <div className="corridor-chips" aria-label={t.popularCorridors}>
+                {popularCorridors.map((corridor) => <button type="button" key={corridor.label} onClick={() => { setOrigin(corridor.originId); setDestination(corridor.destinationId) }}>{corridor.label}</button>)}
+              </div>
             </div>
-            <div className="time-grid">
-              <label>{mode === 'single' ? t.departure : t.departureA}<input type="datetime-local" min={forecastWindow?.from || undefined} max={forecastWindow?.to || undefined} value={departureA} onChange={(e) => setDepartureA(e.target.value)} /><small>{t.istLabel}</small></label>
-              {mode === 'compare' && <label>{t.departureB}<input type="datetime-local" min={forecastWindow?.from || undefined} max={forecastWindow?.to || undefined} value={departureB} onChange={(e) => setDepartureB(e.target.value)} /><small>{t.istLabel}</small></label>}
+            <div className="controls-row-bottom">
+              <div className="time-grid">
+                <label>
+                  <span>{mode === 'single' ? t.departure : t.departureA}</span>
+                  <div className="time-input-wrap">
+                    <input type="datetime-local" min={forecastWindow?.from || undefined} max={forecastWindow?.to || undefined} value={departureA} onChange={(e) => setDepartureA(e.target.value)} />
+                    <span className="ist-inline">{t.istLabel}</span>
+                  </div>
+                </label>
+                {mode === 'compare' && (
+                  <label>
+                    <span>{t.departureB}</span>
+                    <div className="time-input-wrap">
+                      <input type="datetime-local" min={forecastWindow?.from || undefined} max={forecastWindow?.to || undefined} value={departureB} onChange={(e) => setDepartureB(e.target.value)} />
+                      <span className="ist-inline">{t.istLabel}</span>
+                    </div>
+                  </label>
+                )}
+              </div>
+              <TimePresets labels={{ now: t.now, inOneHour: t.inOneHour, tomorrowMorning: t.tomorrowMorning, presets: t.departurePresets }} onPreset={applyPreset} />
+              <button className="primary" type="button" disabled={state === 'loading' || Boolean(formError)} onClick={() => void run()}>{state === 'loading' ? t.loading : t.analyze}</button>
             </div>
-            <TimePresets labels={{ now: t.now, inOneHour: t.inOneHour, tomorrowMorning: t.tomorrowMorning, presets: t.departurePresets }} onPreset={applyPreset} />
             {formError && <p className="form-error" role="alert">{formError}</p>}
-            <button className="primary" type="button" disabled={state === 'loading' || Boolean(formError)} onClick={() => void run()}>{state === 'loading' ? t.loading : t.analyze}</button>
             {demoEnabled && <div className="samples"><span>{t.samples}</span><button type="button" onClick={() => void run('mock')}>{t.mock}</button><button type="button" onClick={() => void run('partial')}>{t.partial}</button></div>}
           </div>
         </section>
 
-        {state === 'empty' && <section className="state-panel"><div className="empty-icon" aria-hidden="true">🛣️</div><h2>{t.noData}</h2></section>}
+        {state === 'empty' && (
+          <section className="empty-prompt-card" aria-label={t.noData}>
+            <svg className="empty-horizon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true">
+              <path d="M3 16h18M7 16l3.5-8M17 16l-3.5-8M12 16v-3m0-3V8" strokeLinecap="round" />
+            </svg>
+            <div className="empty-prompt-body">
+              <p>{t.noData}</p>
+              <div className="empty-prompt-actions">
+                <button type="button" className="secondary-btn" onClick={() => void runQuickCompare()}>{t.quickCompare}</button>
+                <button type="button" className="secondary-btn" onClick={() => void runRecorded()}>{t.quickRecorded}</button>
+              </div>
+            </div>
+          </section>
+        )}
         {state === 'loading' && <section className="state-panel" aria-live="polite"><div className="spinner" /><h2>{t.loading}</h2></section>}
         {state === 'error' && <section className="state-panel error-panel" role="alert"><h2>{t.unable}</h2><p>{error}</p><button type="button" onClick={() => void run()}>{t.retry}</button>{demoEnabled && <button type="button" onClick={() => void run('mock')}>{t.openComplete}</button>}</section>}
         {mode === 'compare' && resultMode === 'single' && state === 'ready' && (
