@@ -10,10 +10,10 @@
 | Credits & Handoff | Updated | Root `CREDITS.md` created; 40-char SHAs populated in `docs/handoff/member-{1,2,3}.md` (T1 merged `origin/feat/m2-web` `707f822bda8691bea07938862be758179e613e4b` into `main` at `8069f68`) |
 | Repo-clock audit | PASS | First commit `1d4f4ad` at `2026-12-17T11:10:29+05:30` (after `2026-12-17T08:00+05:30`) |
 
-## Pending Manual / Team Checks
+## Completed & Pending Manual / Team Checks
 
-- `V1` / `V2` AWS Builder Center verification: PENDING
-- `V3` AWS Console root MFA and billing/budget alerts: PENDING
-- `V6` Real phone visual/touch verification: PENDING
-- `V9` Demo / backup UI recording video: PENDING
-- Team role mapping & availability confirmation (`docs/CONTRIBUTIONS.md`, `docs/handoff/*`): PENDING
+- `V1` / `V2` AWS Builder Center verification: DONE
+- `V3` AWS cost/budget check (\$0.13 MTD in `ap-south-1`): DONE
+- `V6` Phone / mobile data test + live Places v2 ("Meerut") verification: DONE
+- Open-Meteo non-commercial hackathon demo notice: DONE
+- `V9` Demo video link / final form submission: PENDING (until uploaded)
