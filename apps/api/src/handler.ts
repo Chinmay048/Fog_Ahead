@@ -8,6 +8,7 @@ import {
   type ErrorCode,
   type ErrorResponse,
   type Place,
+  type PlacesResponse,
   type RouteSource,
   type Warning,
   type WarningCode,
@@ -29,6 +30,7 @@ import {
   type CacheStatus,
   type WeatherCacheClient,
 } from "./weatherCache.js";
+import { searchIndiaPlaces, validatePlacesQuery } from "./placeSearch.js";
 import { buildWindowsSummary, validateWindowsRequest } from "./windows.js";
 
 export const FIXED_LIMITATIONS: string[] = [
@@ -41,6 +43,8 @@ export const FIXED_LIMITATIONS: string[] = [
 export interface HttpApiV2Event {
   rawPath?: string;
   path?: string;
+  rawQueryString?: string;
+  queryStringParameters?: Record<string, string | undefined>;
   body?: string | null;
   isBase64Encoded?: boolean;
   requestContext?: {
@@ -70,6 +74,7 @@ export interface HandlerDeps {
   ) => Promise<RoutingResult>;
   fetchWeatherFn?: typeof fetchOpenMeteoForecast;
   weatherCache?: WeatherCacheClient | null;
+  searchPlacesFn?: typeof searchIndiaPlaces;
   loadFixtureFn?: (mode: "synthetic" | "recorded") => AnalyzeResponse | null;
   logFn?: (line: string) => void;
 }
@@ -137,6 +142,7 @@ export function createHandler(deps: HandlerDeps = {}) {
         ? createWeatherCache({ tableName: envCacheTable })
         : null;
   const loadFixtureFn = deps.loadFixtureFn ?? defaultLoadFixture;
+  const searchPlacesFn = deps.searchPlacesFn ?? searchIndiaPlaces;
   const logFn = deps.logFn ?? ((line: string) => console.log(line));
 
   async function resolvePlanAndWeather(args: {
@@ -259,6 +265,35 @@ export function createHandler(deps: HandlerDeps = {}) {
         }
         statusCode = 200;
         return jsonResponse(200, { status: "ok", schemaVersion: SCHEMA_VERSION });
+      }
+
+      if (rawPath === "/v1/places") {
+        if (method !== "GET") {
+          statusCode = 405;
+          errorCode = "INVALID_REQUEST";
+          return jsonResponse(
+            405,
+            buildErrorBody(requestId, "INVALID_REQUEST", `Method ${method || "UNKNOWN"} not allowed on /v1/places.`)
+          );
+        }
+        const rawQ =
+          ev.queryStringParameters?.q ??
+          (ev.rawQueryString ? new URLSearchParams(ev.rawQueryString).get("q") : null);
+        const qCheck = validatePlacesQuery(rawQ);
+        if (!qCheck.ok) {
+          statusCode = 400;
+          errorCode = "INVALID_REQUEST";
+          return jsonResponse(400, buildErrorBody(requestId, "INVALID_REQUEST", qCheck.message));
+        }
+        const suggestions = await searchPlacesFn(qCheck.query);
+        const payload: PlacesResponse = {
+          schemaVersion: SCHEMA_VERSION,
+          requestId,
+          query: qCheck.query,
+          suggestions,
+        };
+        statusCode = 200;
+        return jsonResponse(200, payload);
       }
 
       if (rawPath !== "/v1/analyze" && rawPath !== "/v1/windows") {

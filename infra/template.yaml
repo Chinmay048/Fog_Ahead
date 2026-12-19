@@ -88,6 +88,10 @@ Resources:
               Resource: "*"
             - Effect: Allow
               Action:
+                - geo-places:Suggest
+              Resource: !Sub "arn:aws:geo-places:${TargetRegion}::provider/default"
+            - Effect: Allow
+              Action:
                 - dynamodb:GetItem
                 - dynamodb:PutItem
               Resource: !GetAtt WeatherCacheTable.Arn
@@ -109,6 +113,12 @@ Resources:
           Properties:
             ApiId: !Ref FogAheadHttpApi
             Path: /v1/health
+            Method: GET
+        PlacesGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogAheadHttpApi
+            Path: /v1/places
             Method: GET
 
 Outputs:

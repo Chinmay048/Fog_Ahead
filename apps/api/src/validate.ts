@@ -7,6 +7,7 @@ import {
   type Place,
 } from "@fogahead/contracts";
 import { getPlace, isValidCoordinate } from "./places.js";
+import { isWithinIndiaBbox } from "./placeSearch.js";
 
 const MAX_BODY_BYTES = 10 * 1024;
 export const PAST_GRACE_MS = 3_600_000;
@@ -113,38 +114,94 @@ export function parseJsonRequestEnvelope(
   return { ok: true, obj };
 }
 
+function parsePlacePoint(
+  raw: unknown,
+  field: "originPoint" | "destinationPoint",
+  requestId: string
+): { ok: true; place: Place } | { ok: false; statusCode: number; body: ErrorResponse } {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return makeErrorResponse(requestId, "INVALID_REQUEST", `${field} must be an object with lat, lon, label.`);
+  }
+  const pt = raw as Record<string, unknown>;
+  const lat = pt.lat;
+  const lon = pt.lon;
+  const label = typeof pt.label === "string" ? pt.label.trim() : "";
+  if (typeof lat !== "number" || typeof lon !== "number" || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    return makeErrorResponse(requestId, "INVALID_REQUEST", `${field}.lat and ${field}.lon must be finite numbers.`);
+  }
+  if (!isWithinIndiaBbox(lat, lon)) {
+    return makeErrorResponse(
+      requestId,
+      "INVALID_REQUEST",
+      `${field} coordinates must be within India (lat 6–38, lon 68–98).`
+    );
+  }
+  if (label.length === 0 || label.length > 120) {
+    return makeErrorResponse(requestId, "INVALID_REQUEST", `${field}.label must be 1–120 characters.`);
+  }
+  const position: [number, number] = [lon, lat];
+  if (!isValidCoordinate(position)) {
+    return makeErrorResponse(requestId, "INVALID_REQUEST", `${field} coordinates are invalid.`);
+  }
+  return {
+    ok: true,
+    place: {
+      id: `pt:${lat.toFixed(4)},${lon.toFixed(4)}`,
+      name: label,
+      position,
+    },
+  };
+}
+
 export function validatePlaces(
   obj: Record<string, unknown>,
   requestId: string
 ): { ok: true; origin: Place; destination: Place } | { ok: false; statusCode: number; body: ErrorResponse } {
-  if (typeof obj.originId !== "string" || obj.originId.length === 0) {
-    return makeErrorResponse(requestId, "INVALID_REQUEST", "originId must be a non-empty string.");
-  }
-  if (typeof obj.destinationId !== "string" || obj.destinationId.length === 0) {
-    return makeErrorResponse(
-      requestId,
-      "INVALID_REQUEST",
-      "destinationId must be a non-empty string."
-    );
+  let origin: Place;
+  if (obj.originPoint !== undefined) {
+    const res = parsePlacePoint(obj.originPoint, "originPoint", requestId);
+    if (!res.ok) return res;
+    origin = res.place;
+  } else {
+    if (typeof obj.originId !== "string" || obj.originId.length === 0) {
+      return makeErrorResponse(requestId, "INVALID_REQUEST", "originId or originPoint is required.");
+    }
+    const found = getPlace(obj.originId);
+    if (!found) {
+      return makeErrorResponse(requestId, "UNKNOWN_PLACE", `Unknown originId: ${obj.originId}`);
+    }
+    origin = found;
   }
 
-  const origin = getPlace(obj.originId);
-  if (!origin) {
-    return makeErrorResponse(requestId, "UNKNOWN_PLACE", `Unknown originId: ${obj.originId}`);
+  let destination: Place;
+  if (obj.destinationPoint !== undefined) {
+    const res = parsePlacePoint(obj.destinationPoint, "destinationPoint", requestId);
+    if (!res.ok) return res;
+    destination = res.place;
+  } else {
+    if (typeof obj.destinationId !== "string" || obj.destinationId.length === 0) {
+      return makeErrorResponse(
+        requestId,
+        "INVALID_REQUEST",
+        "destinationId or destinationPoint is required."
+      );
+    }
+    const found = getPlace(obj.destinationId);
+    if (!found) {
+      return makeErrorResponse(
+        requestId,
+        "UNKNOWN_PLACE",
+        `Unknown destinationId: ${obj.destinationId}`
+      );
+    }
+    destination = found;
   }
-  const destination = getPlace(obj.destinationId);
-  if (!destination) {
-    return makeErrorResponse(
-      requestId,
-      "UNKNOWN_PLACE",
-      `Unknown destinationId: ${obj.destinationId}`
-    );
-  }
+
   if (origin.id === destination.id) {
     return makeErrorResponse(
       requestId,
       "INVALID_REQUEST",
-      "originId and destinationId must be different."
+      "Origin and destination must be different."
     );
   }
   if (!isValidCoordinate(origin.position) || !isValidCoordinate(destination.position)) {

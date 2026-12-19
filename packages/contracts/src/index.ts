@@ -22,10 +22,32 @@ export type ErrorCode =
   | "ROUTING_UNAVAILABLE" | "FORECAST_UNAVAILABLE" | "UPSTREAM_TIMEOUT"
   | "RATE_LIMITED" | "SAMPLE_NOT_AVAILABLE" | "INTERNAL";
 
+export interface PlacePoint {
+  lat: number;
+  lon: number;
+  label: string;
+}
+
+export interface PlaceSuggestion {
+  placeId: string;
+  label: string;
+  lat: number;
+  lon: number;
+}
+
+export interface PlacesResponse {
+  schemaVersion: "1.0";
+  requestId: string;
+  query: string;
+  suggestions: PlaceSuggestion[];
+}
+
 export interface AnalyzeRequest {
   schemaVersion: "1.0";
-  originId: string;                    // curated place id
-  destinationId: string;
+  originId?: string;                   // curated place id (required unless originPoint provided)
+  destinationId?: string;              // curated place id (required unless destinationPoint provided)
+  originPoint?: PlacePoint;            // optional India-bounded custom origin
+  destinationPoint?: PlacePoint;       // optional India-bounded custom destination
   departures: [IsoUtc, IsoUtc];        // exactly two, distinct
   dataMode?: DataMode;                 // default "live"; "recorded"/"synthetic" only when user opened sample
   options?: { sampleIntervalM?: number };  // bounded server-side
@@ -131,8 +153,10 @@ export interface AnalyzeResponse {
 
 export interface WindowsRequest {
   schemaVersion: "1.0";
-  originId: string;
-  destinationId: string;
+  originId?: string;
+  destinationId?: string;
+  originPoint?: PlacePoint;
+  destinationPoint?: PlacePoint;
   dateIst?: string;                       // "YYYY-MM-DD" in IST (+05:30)
   startUtc?: IsoUtc;                      // alternative to dateIst: explicit sweep start in UTC
   fromHourIst?: number;                   // default 3 (03:00 IST)

@@ -1,4 +1,11 @@
-import type { AnalyzeRequest, AnalyzeResponse, WindowsRequest, WindowsResponse } from '@fogahead/contracts'
+import type {
+  AnalyzeRequest,
+  AnalyzeResponse,
+  PlaceSuggestion,
+  PlacesResponse,
+  WindowsRequest,
+  WindowsResponse,
+} from '@fogahead/contracts'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 const REQUEST_TIMEOUT_MS = 20_000
@@ -60,6 +67,13 @@ export async function fetchWindows(request: WindowsRequest): Promise<WindowsResp
   return payload
 }
 
+export async function searchPlaces(query: string): Promise<PlaceSuggestion[]> {
+  if (!apiBaseUrl) return []
+  const payload = await fetchJson(`${apiBaseUrl}/v1/places?q=${encodeURIComponent(query)}`, undefined, 8_000)
+  if (!isPlacesResponse(payload)) return []
+  return payload.suggestions
+}
+
 export async function loadFixture(name: 'mock' | 'partial'): Promise<AnalyzeResponse> {
   const payload = await fetchJson(`/analyze.${name}.json`)
   if (!isAnalyzeResponse(payload)) throw new ApiRequestError('invalid_response')
@@ -97,4 +111,10 @@ function isWindowsResponse(value: unknown): value is WindowsResponse {
     typeof value.recommendation.reason === 'string' &&
     value.departures.every((d) => isRecord(d) && typeof d.departureUtc === 'string' &&
       typeof d.reducedVisibilityM === 'number' && typeof d.lowerVisibilityM === 'number')
+}
+
+function isPlacesResponse(value: unknown): value is PlacesResponse {
+  if (!isRecord(value) || value.schemaVersion !== '1.0' || !Array.isArray(value.suggestions)) return false
+  return value.suggestions.every((s) => isRecord(s) && typeof s.placeId === 'string' &&
+    typeof s.label === 'string' && typeof s.lat === 'number' && typeof s.lon === 'number')
 }
