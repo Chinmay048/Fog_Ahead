@@ -2,12 +2,11 @@
 
 **Compare the same drive at different departure times and see how many kilometres are forecast to sit in low visibility, at the moment you would actually be there.**
 
-Built during the WeMakeDevs x AWS Builder Center **Winter Hacks** (Dec 17-20, 2026). FogAhead is a deployed web application that helps drivers compare forecast visibility conditions across departure times on the same route.
+Built during the WeMakeDevs x AWS Builder Center **Winter Hacks** (Dec 17-20, 2026). FogAhead is a web application for comparing forecast visibility conditions across departure times on the same route. The live application is available at the link below; deployment of newer repository features should be verified separately.
 
 - **Live application:** https://fog-ahead.amplify.app
 - **Instant sample/demo mode:** https://fog-ahead.amplify.app/?demo=1
 - **Demo video:** _[Demo video link — placeholder]_
-- **Write-up:** _[Submission write-up link — placeholder]_
 
 ## The problem
 
@@ -26,7 +25,7 @@ FogAhead takes one fixed route and either two departure times (`POST /v1/analyze
 5. Classify each segment into 6 visibility bands (`<200 m`, `200–500 m`, `500–1000 m`, `1–5 km` reduced visibility, `>=5 km` clear, and `unknown`) and total the kilometres per band.
 6. Compare departures or recommend the lowest-exposure departure window only when known coverage and deltas are material.
 
-## Architecture
+## Architecture (repository implementation)
 
 ```mermaid
 flowchart TD
@@ -41,9 +40,9 @@ flowchart TD
 
 All analysis runs in the Lambda function, so there is one copy of the logic and no credentials in the browser. The engine is a pure function with no network access and an injected clock, which keeps results reproducible and testable.
 
-## AWS implementation
+## AWS implementation (repository configuration)
 
-FogAhead uses AWS managed services to host the application and process route analysis requests.
+FogAhead uses AWS managed services to host the application and process route analysis requests. The repository defines the routes, cache, permissions, and service configuration shown below. Current deployment evidence confirms `/v1/analyze`; live `/v1/windows` and DynamoDB cache behaviour still require verification.
 
 | AWS service | Role in FogAhead |
 |---|---|
@@ -52,7 +51,7 @@ FogAhead uses AWS managed services to host the application and process route ana
 | **AWS Lambda** | Runs the TypeScript backend (`nodejs22.x`, 512 MB, 25 s timeout) and coordinates route/weather analysis. |
 | **Amazon Location Service (Routes v2)** | Calculates live route geometry and duration (`geo-routes:CalculateRoutes`). Route responses are never cached. |
 | **Amazon DynamoDB** | Weather-only cache (`PAY_PER_REQUEST`, `expiresAt` TTL): 30-min bucket + 6-h stale fallback, scoped to table-ARN `GetItem`/`PutItem` IAM only. |
-| **Amazon CloudWatch Logs** | Stores 14-day structured request logs including `cache: "hit" | "miss" | "stale" | "bypass"`. |
+| **Amazon CloudWatch Logs** | Configured for 14-day structured request logs, including cache status fields (`hit`, `miss`, `stale`, `bypass`). Current captured CloudWatch evidence verifies a successful live `/v1/analyze` request; cache-hit behaviour is not yet evidenced. |
 | **AWS SAM** | Defines, builds and deploys the serverless backend infrastructure. |
 
 ## Honesty & limitations
@@ -158,3 +157,9 @@ Frontend is hosted on AWS Amplify Hosting at `https://fog-ahead.amplify.app`.
 - **Basemap:** OpenStreetMap contributors.
 
 FogAhead was developed with assistance from AI tools for implementation, debugging, code review, testing, deployment support, and documentation. For the detailed tool-wise activity log, see [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md). See also [docs/CREDITS.md](docs/CREDITS.md) and [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md).
+
+
+
+
+
+
