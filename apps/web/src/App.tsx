@@ -308,6 +308,7 @@ function App() {
         headline={t.title}
         subtitle={t.subtitle}
         topBar={topBar}
+        illustrativeLabel={t.illustrativeLabel}
         legendKeys={[
           { band: 'ge5000', label: t.heroClearKey },
           { band: 'm1000_5000', label: t.heroMistKey },

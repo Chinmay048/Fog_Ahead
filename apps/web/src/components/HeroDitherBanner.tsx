@@ -8,6 +8,7 @@ interface Props {
   subtitle: string
   topBar: ReactNode
   legendKeys: readonly { band: SegmentBand; label: string }[]
+  illustrativeLabel: string
 }
 
 // 2x2 Bayer ordered-dither matrix
@@ -35,27 +36,24 @@ function buildFallbackRoadSource(cols: number, rows: number): Uint8ClampedArray 
   for (let y = 0; y < rows; y += 1) {
     const t = Math.max(0, (y - horizonY) / Math.max(1, rows - horizonY))
     for (let x = 0; x < cols; x += 1) {
-      // Mist gradient: brighter near horizon, slightly darker foreground
       let lum = y < horizonY
-        ? 222 - (y / Math.max(1, horizonY)) * 28
-        : 196 - t * 42
+        ? 228 - (y / Math.max(1, horizonY)) * 30
+        : 196 - t * 44
       if (y >= horizonY) {
         const roadHalfW = cols * (0.03 + t * 0.36)
         const dx = Math.abs(x - vanishX)
         if (dx < roadHalfW) {
-          lum = 128 - t * 38
-          // Dashed centre line
+          lum = 122 - t * 40
           if (dx < Math.max(1, cols * 0.008) && Math.floor((y - horizonY) / 3) % 2 === 0) {
-            lum = 225
+            lum = 230
           }
         } else if (dx < roadHalfW + 2) {
           lum = 175
         }
       }
-      // Subtle roadside trees/posts receding into fog
       const postDist = Math.abs(x - (vanishX - cols * (0.08 + t * 0.42)))
       if (y > horizonY * 0.68 && y < horizonY + t * rows * 0.35 && postDist < 2.5) {
-        lum = Math.min(lum, 145)
+        lum = Math.min(lum, 140)
       }
       const p = (y * cols + x) * 4
       const v = clampByte(Math.round(lum))
@@ -66,6 +64,10 @@ function buildFallbackRoadSource(cols: number, rows: number): Uint8ClampedArray 
     }
   }
   return buf
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t
 }
 
 function renderBayerDither(
@@ -124,13 +126,15 @@ function renderBayerDither(
   const out = ctx.createImageData(cw, ch)
   const dst = out.data
 
+  // Winter Dawn ramp: #172D46 (deep winter blue) -> #476B8A (primary blue) -> #E8F0F5 (mist blue) -> #FFF4ED / #F5CFB7 (soft peach dawn)
   for (let gy = 0; gy < rows; gy += 1) {
-    const scanFactor = gy % 2 === 0 ? 1 : 0.94
+    const scanFactor = gy % 2 === 0 ? 1 : 0.95
     const ny = (gy / rows - 0.5) * 2
+    const horizonGlow = Math.max(0, 1 - Math.abs(gy / rows - 0.36) * 2.4)
     for (let gx = 0; gx < cols; gx += 1) {
       const nx = (gx / cols - 0.5) * 2
       const dist2 = nx * nx + ny * ny
-      const vignette = Math.max(0.72, 1 - dist2 * 0.2)
+      const vignette = Math.max(0.74, 1 - dist2 * 0.18)
       const bayer = (BAYER_2X2[(gy + phase) & 1][(gx + phase) & 1] + 0.5) / 4 - 0.5
 
       const idxR = (gy * cols + Math.min(cols - 1, gx + 1)) * 4
@@ -145,12 +149,31 @@ function renderBayerDither(
       const qG = clampByte(Math.round((rawG + bayer * step) / step) * step) * scanFactor * vignette
       const qB = clampByte(Math.round((rawB + bayer * step) / step) * step) * scanFactor * vignette
 
-      // Map luminance to crisp dark-slate (#1E293B) -> pure white (#FFFFFF)
       const lum = (0.299 * qR + 0.587 * qG + 0.114 * qB) / 255
-      const ink = Math.pow(1 - lum, 1.1)
-      const r = Math.round(255 - ink * (255 - 30))
-      const g = Math.round(255 - ink * (255 - 41))
-      const b = Math.round(255 - ink * (255 - 59))
+
+      let r: number
+      let g: number
+      let b: number
+      if (lum < 0.42) {
+        const t = lum / 0.42
+        r = Math.round(lerp(23, 71, t))
+        g = Math.round(lerp(45, 107, t))
+        b = Math.round(lerp(70, 138, t))
+      } else if (lum < 0.78) {
+        const t = (lum - 0.42) / 0.36
+        r = Math.round(lerp(71, 232, t))
+        g = Math.round(lerp(107, 240, t))
+        b = Math.round(lerp(138, 245, t))
+      } else {
+        const t = (lum - 0.78) / 0.22
+        // Subtle soft peach dawn tint near the misty horizon
+        const peachR = lerp(245, 255, horizonGlow * 0.5 + 0.5)
+        const peachG = lerp(207, 244, horizonGlow * 0.5 + 0.5)
+        const peachB = lerp(183, 237, horizonGlow * 0.5 + 0.5)
+        r = Math.round(lerp(232, peachR, t))
+        g = Math.round(lerp(240, peachG, t))
+        b = Math.round(lerp(245, peachB, t))
+      }
 
       const yStart = Math.floor(gy * cell)
       const yEnd = Math.min(ch, Math.ceil((gy + 1) * cell))
@@ -172,7 +195,14 @@ function renderBayerDither(
   ctx.putImageData(out, 0, 0)
 }
 
-export function HeroDitherBanner({ eyebrow, headline, subtitle, topBar, legendKeys }: Props) {
+export function HeroDitherBanner({
+  eyebrow,
+  headline,
+  subtitle,
+  topBar,
+  legendKeys,
+  illustrativeLabel,
+}: Props) {
   const heroRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -208,7 +238,6 @@ export function HeroDitherBanner({ eyebrow, headline, subtitle, topBar, legendKe
       }
     }
 
-    // Draw deterministic fallback immediately so canvas is never blank, then upgrade on image load
     draw()
 
     img.onload = () => {
@@ -268,8 +297,9 @@ export function HeroDitherBanner({ eyebrow, headline, subtitle, topBar, legendKe
             ))}
           </div>
         </div>
-        <div className="hero-art-col" aria-hidden="true">
+        <div className="hero-art-col" aria-label={illustrativeLabel} role="img">
           <canvas ref={canvasRef} className="hero-banner-canvas" />
+          <span className="hero-art-caption">{illustrativeLabel}</span>
         </div>
       </section>
     </header>
