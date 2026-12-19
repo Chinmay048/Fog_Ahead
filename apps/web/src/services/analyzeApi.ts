@@ -14,9 +14,13 @@ export type ApiErrorCode = 'timeout' | 'network' | 'not_configured' | 'server' |
 
 export class ApiRequestError extends Error {
   readonly code: ApiErrorCode
-  constructor(code: ApiErrorCode) {
-    super(code)
+  readonly detail?: string
+  readonly status?: number
+  constructor(code: ApiErrorCode, detail?: string, status?: number) {
+    super(detail || code)
     this.code = code
+    this.detail = detail
+    this.status = status
   }
 }
 
@@ -32,7 +36,19 @@ async function fetchJson(url: string, init?: RequestInit, timeoutMs = REQUEST_TI
       throw new ApiRequestError(error instanceof Error ? 'network' : 'network')
     }
     const text = await response.text()
-    if (!response.ok) throw new ApiRequestError('server')
+    if (!response.ok) {
+      if (response.status === 400 && text.trim()) {
+        try {
+          const errJson = JSON.parse(text) as { error?: { message?: unknown } }
+          if (typeof errJson?.error?.message === 'string' && errJson.error.message.trim().length > 0) {
+            throw new ApiRequestError('server', errJson.error.message.trim(), response.status)
+          }
+        } catch (parseErr) {
+          if (parseErr instanceof ApiRequestError) throw parseErr
+        }
+      }
+      throw new ApiRequestError('server', undefined, response.status)
+    }
     if (!text.trim()) throw new ApiRequestError('invalid_response')
     try { return JSON.parse(text) as unknown } catch { throw new ApiRequestError('invalid_response') }
   } finally {

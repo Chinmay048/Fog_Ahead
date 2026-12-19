@@ -184,6 +184,11 @@ function App() {
       setSelectedDeparture(0)
       setSelectedSegmentId(null)
     } catch (reason) {
+      if (reason instanceof ApiRequestError && reason.status === 400 && reason.detail) {
+        setError(reason.detail)
+        setState('error')
+        return
+      }
       const code = reason instanceof ApiRequestError ? reason.code : 'server'
       const messages = {
         timeout: t.apiTimeout, network: t.apiNetwork, not_configured: t.apiNotConfigured, server: t.apiServer, invalid_response: t.apiInvalidResponse,
