@@ -1,18 +1,20 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowUpDown, Share2, X } from 'lucide-react'
 import type { AnalyzeResponse } from '@fogahead/contracts'
 import { copy, type Language } from './i18n'
 import { ModeToggle, type AppMode } from './components/ModeToggle'
-import { TimePresets } from './components/TimePresets'
+import { TimePresets, type TimePresetKey } from './components/TimePresets'
 import { LocationCombobox } from './components/LocationCombobox'
-import { locations, popularCorridors } from './config/locations'
+import { localizePlaceName, locations, popularCorridors } from './config/locations'
 import { analyze, ApiRequestError, loadFixture } from './services/analyzeApi'
 import { VerdictCard } from './components/VerdictCard'
-import { TechnicalDetails } from './components/TechnicalDetails'
-import { BAND_COLORS, bandLabel, buildBandBreakdown, formatKm, verdictLabel } from './lib/bands'
-import { shouldSuppressComparison, summarizeVisibilityContrast } from './lib/comparison'
-import { formatIst } from './lib/format'
-import { IST_OFFSET_MS, defaultDepartureLocals, departureValidation, istLocalToUtc, utcToIstLocal, type DepartureValidationCode } from './lib/departure'
-import { roundBandKilometres } from './lib/rounding'
+import { FogStrip } from './components/FogStrip'
+import { WindowsChart } from './components/WindowsChart'
+import DitherFog from './components/DitherFog.jsx'
+import { BAND_COLORS, bandLabel, buildBandBreakdown, formatKm } from './lib/bands'
+import { shouldSuppressComparison } from './lib/comparison'
+import { defaultIstDepartures, formatIst } from './lib/format'
+import { IST_OFFSET_MS, departureValidation, istLocalToUtc, utcToIstLocal, type DepartureValidationCode } from './lib/departure'
 import { canShowCompareResults, parseAppSearch, serializeAppSearch, shareOrCopy, visibleDepartures } from './lib/urlState'
 import './App.css'
 
@@ -26,7 +28,9 @@ type LoadState = 'empty' | 'loading' | 'ready' | 'error'
 const placeIds = locations.map((place) => place.id)
 
 function readInitialState() {
-  const [defaultA, defaultB] = defaultDepartureLocals()
+  const [defaultUtcA, defaultUtcB] = defaultIstDepartures()
+  const defaultA = utcToIstLocal(defaultUtcA)
+  const defaultB = utcToIstLocal(defaultUtcB)
   const visited = Boolean(localStorage.getItem('fogahead-visited'))
   if (!visited) localStorage.setItem('fogahead-visited', '1')
   const storedLang = localStorage.getItem('fogahead-lang') === 'hi' ? 'hi' : 'en'
@@ -39,6 +43,18 @@ function readInitialState() {
     timeB: defaultB,
     lang: storedLang,
   })
+}
+
+function computePresetIstLocal(preset: TimePresetKey): string {
+  const now = new Date()
+  let target = now
+  if (preset === 'tomorrow-630' || preset === 'tomorrow-1000') {
+    const istTomorrow = new Date(now.getTime() + IST_OFFSET_MS)
+    istTomorrow.setUTCDate(istTomorrow.getUTCDate() + 1)
+    istTomorrow.setUTCHours(preset === 'tomorrow-630' ? 6 : 10, preset === 'tomorrow-630' ? 30 : 0, 0, 0)
+    target = new Date(istTomorrow.getTime() - IST_OFFSET_MS)
+  }
+  return utcToIstLocal(target.toISOString())
 }
 
 function App() {
@@ -54,13 +70,23 @@ function App() {
   const [state, setState] = useState<LoadState>('empty')
   const [error, setError] = useState('')
   const [selectedDeparture, setSelectedDeparture] = useState(0)
+  const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null)
   const [forecastWindow, setForecastWindow] = useState<{ from: string; to: string } | null>(null)
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied'>('idle')
+  const [demoOpen, setDemoOpen] = useState(false)
+  const [demoBannerDismissed, setDemoBannerDismissed] = useState(false)
+  const [reduceBgMotion, setReduceBgMotion] = useState(
+    () => localStorage.getItem('reduceMotion') === '1',
+  )
+  const plannerRef = useRef<HTMLElement>(null)
+  const resultsRef = useRef<HTMLElement>(null)
+  const shouldScrollRef = useRef(false)
   const t = copy[language]
-  const demoEnabled = new URLSearchParams(window.location.search).get('demo') === '1' || import.meta.env.VITE_ENABLE_DEMO === 'true'
+  const demoEnabled = new URLSearchParams(window.location.search).get('demo') === '1' || import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO === 'true'
   const showCompareResults = canShowCompareResults(mode, resultMode)
   const shownDepartures = data ? visibleDepartures(data.departures, mode, resultMode) : []
   const showResults = state === 'ready' && data && (mode === 'single' || showCompareResults)
+  const [minIstInput] = useState(() => utcToIstLocal(new Date(Date.now() - 3600 * 1000).toISOString()))
 
   useEffect(() => {
     localStorage.setItem('fogahead-lang', language)
@@ -85,27 +111,18 @@ function App() {
     }
   }, [demoEnabled, departureA, departureB, destination, language, mode, origin])
 
+  useEffect(() => {
+    if (showResults && shouldScrollRef.current && resultsRef.current) {
+      shouldScrollRef.current = false
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      resultsRef.current.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+    }
+  }, [showResults])
+
   const changeMode = (nextMode: AppMode) => {
     setMode(nextMode)
     localStorage.setItem('fogahead-mode', nextMode)
     setSelectedDeparture(0)
-  }
-
-  const changeLanguage = () => {
-    setLanguage((current) => (current === 'en' ? 'hi' : 'en'))
-  }
-
-  const applyPreset = (preset: 'now' | 'in-one-hour' | 'tomorrow-6') => {
-    const now = new Date()
-    let target = now
-    if (preset === 'in-one-hour') target = new Date(now.getTime() + 60 * 60 * 1000)
-    if (preset === 'tomorrow-6') {
-      const istTomorrow = new Date(now.getTime() + IST_OFFSET_MS)
-      istTomorrow.setUTCHours(6, 0, 0, 0)
-      istTomorrow.setUTCDate(istTomorrow.getUTCDate() + 1)
-      target = new Date(istTomorrow.getTime() - IST_OFFSET_MS)
-    }
-    setDepartureA(utcToIstLocal(target.toISOString()))
   }
 
   const validationMessage = (code: DepartureValidationCode | null) => {
@@ -116,11 +133,12 @@ function App() {
     return t.departureTooFuture
   }
 
-  const run = async (fixture?: 'mock' | 'partial') => {
+  const run = async (fixture?: 'mock' | 'partial', overrideDepA?: string) => {
+    const depA = overrideDepA ?? departureA
     if (!fixture) {
       const validation = mode === 'compare'
-        ? departureValidation(departureA, departureB)
-        : istLocalToUtc(departureA) ? null : 'invalid'
+        ? departureValidation(depA, departureB)
+        : istLocalToUtc(depA) ? null : 'invalid'
       if (validation) {
         setError(validationMessage(validation))
         setState('error')
@@ -133,22 +151,33 @@ function App() {
       let result: AnalyzeResponse
       if (fixture) {
         result = await loadFixture(fixture)
+        setOrigin(result.origin.id)
+        setDestination(result.destination.id)
+        setDepartureA(utcToIstLocal(result.departures[0].departureUtc))
+        setDepartureB(utcToIstLocal(result.departures[1].departureUtc))
+        setDemoBannerDismissed(false)
       } else {
-        const a = istLocalToUtc(departureA)!
+        const a = istLocalToUtc(depA)!
         const b = mode === 'compare' ? istLocalToUtc(departureB)! : new Date(Date.parse(a) + 60 * 60 * 1000).toISOString()
         result = await analyze({
           schemaVersion: '1.0', originId: origin, destinationId: destination,
           departures: [a, b],
         })
       }
+      shouldScrollRef.current = !overrideDepA
       setData(result)
       setResultMode(mode)
-      setForecastWindow({
-        from: result.forecast.validFromUtc ? utcToIstLocal(result.forecast.validFromUtc) : '',
-        to: result.forecast.validToUtc ? utcToIstLocal(result.forecast.validToUtc) : '',
-      })
+      if (fixture || result.dataMode !== 'live') {
+        setForecastWindow(null)
+      } else {
+        setForecastWindow({
+          from: result.forecast.validFromUtc ? utcToIstLocal(result.forecast.validFromUtc) : '',
+          to: result.forecast.validToUtc ? utcToIstLocal(result.forecast.validToUtc) : '',
+        })
+      }
       setState('ready')
       setSelectedDeparture(0)
+      setSelectedSegmentId(null)
     } catch (reason) {
       const code = reason instanceof ApiRequestError ? reason.code : 'server'
       const messages = {
@@ -157,6 +186,11 @@ function App() {
       setError(messages[code])
       setState('error')
     }
+  }
+
+  const handleSelectSweepTime = (istLocal: string) => {
+    setDepartureA(istLocal)
+    void run(undefined, istLocal)
   }
 
   const shareResults = async () => {
@@ -180,9 +214,21 @@ function App() {
     }
   }
 
+  const toggleReduceBgMotion = () => {
+    setReduceBgMotion((prev) => {
+      const next = !prev
+      localStorage.setItem('reduceMotion', next ? '1' : '0')
+      return next
+    })
+  }
+
+  const scrollToPlanner = () => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    plannerRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+  }
+
   const selected = shownDepartures[selectedDeparture]
   const suppressed = data ? shouldSuppressComparison(data) : false
-  const visibilityContrast = data ? summarizeVisibilityContrast(data, language) : null
   const km = (metres: number) => formatKm(metres, language)
   const validation = mode === 'compare'
     ? departureValidation(departureA, departureB)
@@ -192,164 +238,413 @@ function App() {
     ? t.outOfRange : ''
   const formError = windowError || validationMessage(validation)
 
+  const routeOriginName = data ? localizePlaceName(data.origin.id, data.origin.name, language) : ''
+  const routeDestName = data ? localizePlaceName(data.destination.id, data.destination.name, language) : ''
+
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#top" aria-label={t.homeAria}><span className="brand-mark">F</span>FogAhead</a>
-        <button className="language" type="button" aria-label={language === 'en' ? t.viewHindi : t.viewEnglish} onClick={changeLanguage}>{language === 'en' ? 'हिन्दी' : 'English'}</button>
+    <>
+      <DitherFog
+        animate={!showResults && !reduceBgMotion}
+        opacity={showResults ? 0.12 : 0.28}
+      />
+      <div className="app-shell">
+      <header className="site-header">
+        <div className="header-inner">
+          <a className="brand" href="#top" aria-label={t.homeAria}>
+            FogAhead
+          </a>
+          <div className="lang-pill" role="group" aria-label={language === 'en' ? t.viewHindi : t.viewEnglish}>
+            <button
+              type="button"
+              className={language === 'en' ? 'active' : ''}
+              aria-pressed={language === 'en'}
+              onClick={() => setLanguage('en')}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={language === 'hi' ? 'active' : ''}
+              aria-pressed={language === 'hi'}
+              onClick={() => setLanguage('hi')}
+            >
+              हिन्दी
+            </button>
+          </div>
+        </div>
       </header>
 
-      <main id="top">
-        <section className="hero-panel">
-          <div><p className="eyebrow">{t.brandEyebrow}</p><h1>{t.title}</h1><p className="hero-subtitle">{t.subtitle}</p></div>
-          <div className="route-card">
-            <ModeToggle mode={mode} language={language} onChange={changeMode} labels={{ singleMode: t.singleMode, compareMode: t.compareMode }} />
-            <LocationCombobox label={t.from} places={locations} value={origin} onChange={setOrigin} />
-            <button className="swap-button" type="button" aria-label={t.swap} onClick={() => { setOrigin(destination); setDestination(origin) }}>⇅ {t.swap}</button>
-            <LocationCombobox label={t.to} places={locations} value={destination} onChange={setDestination} />
-            <div className="corridor-chips" aria-label={t.popularCorridors}>
-              {popularCorridors.map((corridor) => <button type="button" key={corridor.label} onClick={() => { setOrigin(corridor.originId); setDestination(corridor.destinationId) }}>{corridor.label}</button>)}
-            </div>
-            <div className="time-grid">
-              <label>{mode === 'single' ? t.departure : t.departureA}<input type="datetime-local" min={forecastWindow?.from || undefined} max={forecastWindow?.to || undefined} value={departureA} onChange={(e) => setDepartureA(e.target.value)} /><small>{t.istLabel}</small></label>
-              {mode === 'compare' && <label>{t.departureB}<input type="datetime-local" min={forecastWindow?.from || undefined} max={forecastWindow?.to || undefined} value={departureB} onChange={(e) => setDepartureB(e.target.value)} /><small>{t.istLabel}</small></label>}
-            </div>
-            <TimePresets labels={{ now: t.now, inOneHour: t.inOneHour, tomorrowMorning: t.tomorrowMorning, presets: t.departurePresets }} onPreset={applyPreset} />
-            {formError && <p className="form-error" role="alert">{formError}</p>}
-            <button className="primary" type="button" disabled={state === 'loading' || Boolean(formError)} onClick={() => void run()}>{state === 'loading' ? t.loading : t.analyze}</button>
-            {demoEnabled && <div className="samples"><span>{t.samples}</span><button type="button" onClick={() => void run('mock')}>{t.mock}</button><button type="button" onClick={() => void run('partial')}>{t.partial}</button></div>}
+      {showResults && data && data.dataMode !== 'live' && !demoBannerDismissed && (
+        <div className="demo-banner" role="status">
+          <span>{t.demoBanner}</span>
+          <button
+            type="button"
+            className="demo-banner-close"
+            aria-label={t.dismiss}
+            onClick={() => setDemoBannerDismissed(true)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      <main id="top" className="main-flow">
+        <section ref={plannerRef} className="home-section" aria-labelledby="home-headline">
+          <div className="home-hero">
+            <h1 id="home-headline">{t.title}</h1>
+            <p className="home-subtitle">{t.subtitle}</p>
           </div>
+
+          <div className="planner-card">
+            <div className="route-stack">
+              <LocationCombobox
+                label={t.from}
+                places={locations}
+                value={origin}
+                onChange={setOrigin}
+                language={language}
+              />
+              <button
+                className="swap-button"
+                type="button"
+                aria-label={t.swap}
+                onClick={() => { setOrigin(destination); setDestination(origin) }}
+              >
+                <ArrowUpDown size={16} aria-hidden="true" />
+              </button>
+              <LocationCombobox
+                label={t.to}
+                places={locations}
+                value={destination}
+                onChange={setDestination}
+                language={language}
+              />
+            </div>
+
+            <div className="corridor-block">
+              <span className="field-label">{t.popularRoutes}</span>
+              <div className="corridor-chips" aria-label={t.popularRoutes}>
+                {popularCorridors.map((corridor) => {
+                  const isActive = origin === corridor.originId && destination === corridor.destinationId
+                  return (
+                    <button
+                      type="button"
+                      key={corridor.label}
+                      className={isActive ? 'active' : ''}
+                      onClick={() => { setOrigin(corridor.originId); setDestination(corridor.destinationId) }}
+                    >
+                      {language === 'hi' ? corridor.labelHi : corridor.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="when-block">
+              <div className="when-head">
+                <span className="field-label">{t.whenLabel}</span>
+                <span className="ist-note">{t.allTimesIst}</span>
+              </div>
+              <ModeToggle
+                mode={mode}
+                language={language}
+                onChange={changeMode}
+                labels={{ singleMode: t.singleMode, compareMode: t.compareMode }}
+              />
+
+              <div className="departure-block">
+                <label className="departure-label" htmlFor="dep-a-input">
+                  {mode === 'single' ? t.departure : t.departureA}
+                </label>
+                <input
+                  id="dep-a-input"
+                  className="datetime-input tabular-num"
+                  type="datetime-local"
+                  min={forecastWindow?.from || minIstInput}
+                  max={forecastWindow?.to || undefined}
+                  value={departureA}
+                  onChange={(e) => setDepartureA(e.target.value)}
+                />
+                <TimePresets
+                  labels={{ tomorrow630: t.tomorrow630, tomorrow1000: t.tomorrow1000, now: t.now, presets: t.departurePresets }}
+                  onPreset={(preset) => setDepartureA(computePresetIstLocal(preset))}
+                />
+              </div>
+
+              {mode === 'compare' && (
+                <div className="departure-block">
+                  <label className="departure-label" htmlFor="dep-b-input">
+                    {t.departureB}
+                  </label>
+                  <input
+                    id="dep-b-input"
+                    className="datetime-input tabular-num"
+                    type="datetime-local"
+                    min={forecastWindow?.from || minIstInput}
+                    max={forecastWindow?.to || undefined}
+                    value={departureB}
+                    onChange={(e) => setDepartureB(e.target.value)}
+                  />
+                  <TimePresets
+                    labels={{ tomorrow630: t.tomorrow630, tomorrow1000: t.tomorrow1000, now: t.now, presets: t.departurePresets }}
+                    onPreset={(preset) => setDepartureB(computePresetIstLocal(preset))}
+                  />
+                </div>
+              )}
+            </div>
+
+            {formError && <p className="form-error" role="alert">{formError}</p>}
+
+            <button
+              className="primary-btn"
+              type="button"
+              disabled={state === 'loading' || Boolean(formError)}
+              onClick={() => void run()}
+            >
+              {state === 'loading' ? t.loading : t.analyze}
+            </button>
+          </div>
+
+          {demoEnabled && (
+            <div className="demo-entry">
+              <button type="button" className="demo-toggle-link" onClick={() => setDemoOpen((o) => !o)}>
+                {t.tryDemo}
+              </button>
+              {demoOpen && (
+                <div className="demo-options">
+                  <button type="button" onClick={() => void run('mock')}>{t.mock}</button>
+                  <button type="button" onClick={() => void run('partial')}>{t.partial}</button>
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
-        {state === 'empty' && <section className="state-panel"><div className="empty-icon" aria-hidden="true">🛣️</div><h2>{t.noData}</h2></section>}
-        {state === 'loading' && <section className="state-panel" aria-live="polite"><div className="spinner" /><h2>{t.loading}</h2></section>}
-        {state === 'error' && <section className="state-panel error-panel" role="alert"><h2>{t.unable}</h2><p>{error}</p><button type="button" onClick={() => void run()}>{t.retry}</button>{demoEnabled && <button type="button" onClick={() => void run('mock')}>{t.openComplete}</button>}</section>}
+        {state === 'loading' && (
+          <section className="state-panel" aria-live="polite">
+            <div className="spinner" />
+            <p>{t.loading}</p>
+          </section>
+        )}
+
+        {state === 'error' && (
+          <section className="state-panel error-panel" role="alert">
+            <h2>{t.unable}</h2>
+            <p>{error}</p>
+            <div className="error-actions">
+              <button type="button" className="primary-btn" onClick={() => void run()}>{t.retry}</button>
+            </div>
+          </section>
+        )}
+
         {mode === 'compare' && resultMode === 'single' && state === 'ready' && (
-          <section className="state-panel" role="status"><h2>{t.reanalyzeToCompare}</h2></section>
+          <section className="state-panel" role="status">
+            <p>{t.reanalyzeToCompare}</p>
+          </section>
         )}
 
         {showResults && data && (
-          <section className="results">
-            <div className="results-toolbar">
-              <div className="data-banner">
-                {data.dataMode === 'synthetic' && <strong>{t.synthetic}</strong>}
-                {data.dataMode === 'recorded' && (
-                  <strong>{t.recorded} {data.forecast.recordedProvenance?.capturedAtUtc ? formatIst(data.forecast.recordedProvenance.capturedAtUtc, language) : data.forecast.fetchedAtUtc}</strong>
-                )}
-                <span>{data.dataMode !== 'live' ? `${t.notLive} · ` : ''}{t.liveNotice}</span>
-              </div>
-              <button className="share-button" type="button" onClick={() => void shareResults()}>{shareStatus === 'copied' ? t.copied : t.share}</button>
-            </div>
-            {(data.route.source === 'predefined' || data.route.source === 'osrm' || data.warnings.some((warning) => warning.code === 'ROUTE_PREDEFINED')) && (
-              <div className="route-notice" role="note">{t.fallbackRouteNotice}</div>
-            )}
-            {(data.route.etaMethod === 'distance-proportional' || data.warnings.some((warning) => warning.code === 'ETA_APPROXIMATED')) && (
-              <div className="route-notice" role="note">{t.approximateRouteNotice}</div>
-            )}
-            <VerdictCard data={data} departureIndex={0} language={language} />
-            <div className="map-layout">
-              <div className="map-column">
-                <h2 className="map-heading">{t.routeMap}</h2>
-                {shownDepartures.length > 1 && <div className="departure-tabs" role="tablist" aria-label={t.comparison}>
-                  {shownDepartures.map((d, i) => <button key={d.departureUtc} role="tab" aria-selected={selectedDeparture === i} className={selectedDeparture === i ? 'active' : ''} type="button" onClick={() => setSelectedDeparture(i)}>{i === 0 ? t.departureA : t.departureB}<b>{formatIst(d.departureUtc, language)}</b></button>)}
-                </div>}
-                <Suspense fallback={<div className="map-skeleton" role="status" aria-label={t.loadingMap} />}>
-                  <RouteMap
-                    data={data}
-                    departureIndex={selectedDeparture}
-                    language={language}
-                    badgeLabel={`${mode === 'single' ? t.departure : selectedDeparture === 0 ? t.departureA : t.departureB} · ${formatIst(shownDepartures[selectedDeparture].departureUtc, language)}`}
-                  />
-                </Suspense>
-                <div className="legend" aria-label={t.legend}>
-                  <span><i className="band lt200" /><b>{t.veryDenseFog}</b><small>{t.under200Secondary}</small></span>
-                  <span><i className="band m200" /><b>{t.denseFog}</b><small>{t.m200Secondary}</small></span>
-                  <span><i className="band m500" /><b>{t.moderateFog}</b><small>{t.m500Secondary}</small></span>
-                  <span><i className="band m1000" /><b>{t.lightHaze}</b><small>{t.m1000Secondary}</small></span>
-                  <span><i className="band ge5000" /><b>{t.clear}</b><small>{t.over5000Secondary}</small></span>
-                  {(selected?.totals.unknownM ?? 0) > 0 && <span><i className="band unknown" /><b>{t.noForecastData}</b></span>}
-                </div>
-              </div>
-
-              <aside className="insight-column" aria-live="polite">
-                {selected && <>
-                  <p className="section-kicker">{t.forecast}</p><h2>{mode === 'single' ? t.departure : selectedDeparture === 0 ? t.departureA : t.departureB}</h2>
-                  <div className="coverage-meter"><span>{t.coverage}</span><strong>{Math.round(selected.totals.coverage * 100)}%</strong></div>
-                  <div className="coverage-track"><i style={{ width: `${selected.totals.coverage * 100}%` }} /></div>
-                  <div className="metric-grid"><div><span>{t.lower}</span><b>{km(selected.totals.lowerVisibilityM)}</b></div>{(selected.totals.unknownM ?? 0) > 0 && <div><span>{t.noForecastData}</span><b>{km(selected.totals.unknownM)}</b></div>}<div><span>{t.arrival}</span><b>{formatIst(selected.arrivalUtc, language)}</b></div></div>
-                  <div className="band-breakdown">
-                    {(() => {
-                      const bands = ['lt200', 'm200_500', 'm500_1000', 'm1000_5000', 'ge5000', 'unknown'] as const
-                      const values = bands.map((band) => selected.totals.byBandM[band])
-                      const rounded = roundBandKilometres(values)
-                      return bands.map((band, i) => {
-                        if (band === 'unknown' && rounded[i] === 0) return null
-                        const label = ({ lt200: 'veryDenseFog', m200_500: 'denseFog', m500_1000: 'moderateFog', m1000_5000: 'lightHaze', ge5000: 'clear', unknown: 'noForecastData' } as const)[band]
-                        return <div key={band}><span>{t[label]}</span><b>{km(rounded[i] * 100)}</b></div>
-                      })
-                    })()}
-                  </div>
-                  {(selected.totals.unknownM ?? 0) > 0 && <p className="unknown-warning">{t.unknownsAreNotGood}</p>}<p className="eta-note">{t.etaNotice}</p>
-                </>}
-              </aside>
+          <section ref={resultsRef} className="results-section" aria-label={t.forecast}>
+            <div className="results-topbar">
+              <button type="button" className="topbar-back-btn" onClick={scrollToPlanner} aria-label={t.backToPlanner}>
+                <ArrowLeft size={18} aria-hidden="true" />
+              </button>
+              <span className="topbar-route">{routeOriginName} → {routeDestName}</span>
+              <button type="button" className="topbar-share-btn" onClick={() => void shareResults()} aria-label={t.share}>
+                <Share2 size={18} aria-hidden="true" />
+              </button>
             </div>
 
-            {showCompareResults && <section className="comparison">
-              <h2>{t.comparison}</h2>
-              {suppressed ? <div className="suppressed"><strong>{t.suppress}</strong><p>{t.suppressHelp}</p></div> : (
-                <div className="comparison-cards">
-                  {shownDepartures.map((d, i) => {
-                    const recommended = (data.comparison.verdict === 'A_lower_forecast_exposure' && i === 0) || (data.comparison.verdict === 'B_lower_forecast_exposure' && i === 1)
-                    const breakdown = buildBandBreakdown(d.totals.byBandM, d.totals.totalM, language)
-                    const summary = visibilityContrast?.departures[i]
-                    return <article className={recommended ? 'recommended' : ''} key={d.departureUtc}>
-                      <div className="card-heading"><p>{i === 0 ? t.departureA : t.departureB}</p>{recommended && <strong>{t.recommended}</strong>}</div>
-                      <b className="card-time">{formatIst(d.departureUtc, language)}</b>
-                      <dl><div><dt>{t.lower}</dt><dd>{km(d.totals.lowerVisibilityM)}</dd></div><div><dt>{t.coverage}</dt><dd>{Math.round(d.totals.coverage * 100)}%</dd></div>{d.totals.unknownM > 0 && <div><dt>{t.noForecastData}</dt><dd>{km(d.totals.unknownM)}</dd></div>}</dl>
-                      <span className="below-text">{km((summary?.below1Km ?? 0) * 1000)} {t.below}</span>
-                      <span className="below-text">{km((summary?.at1To5Km ?? 0) * 1000)} {t.at1To5} ({summary?.at1To5Pct ?? 0}%)</span>
-                      <div className="band-bar" role="img" aria-label={`${i === 0 ? t.departureA : t.departureB}: ${t.bandBreakdown}`}>
-                        {breakdown.filter((row) => row.pct > 0).map((row) => (
-                          <span key={row.band} className={`band-seg band-${row.band}`} style={{ width: `${row.pct}%`, backgroundColor: BAND_COLORS[row.band] }} title={`${bandLabel(row.band, language)}: ${row.kmText} (${row.pct}%)`} />
+            <div className="results-grid">
+              <aside className="results-map-col">
+                <div className="sticky-map-box">
+                  <div className="map-head-row">
+                    <h3>{t.routeMap}</h3>
+                    {shownDepartures.length > 1 && (
+                      <div className="departure-tabs" role="tablist" aria-label={t.comparison}>
+                        {shownDepartures.map((d, i) => (
+                          <button
+                            key={d.departureUtc}
+                            role="tab"
+                            aria-selected={selectedDeparture === i}
+                            className={selectedDeparture === i ? 'active' : ''}
+                            type="button"
+                            onClick={() => setSelectedDeparture(i)}
+                          >
+                            {i === 0 ? t.optionA : t.optionB}
+                          </button>
                         ))}
                       </div>
-                      <table className="band-table" aria-label={t.bandBreakdown}>
-                        <thead><tr><th>{t.bandHeader}</th><th>{t.distanceHeader}</th><th>{t.shareHeader}</th></tr></thead>
-                        <tbody>
-                          {breakdown.map((row) => (
-                            <tr key={row.band}>
-                              <td><i className={`band-dot band-${row.band}`} style={{ backgroundColor: row.band === 'unknown' ? 'white' : BAND_COLORS[row.band] }} aria-hidden="true" />{bandLabel(row.band, language)}</td>
-                              <td>{row.kmText}</td>
-                              <td>{row.pct}%</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </article>
-                  })}
+                    )}
+                  </div>
+                  <Suspense fallback={<div className="map-skeleton" role="status" aria-label={t.loadingMap} />}>
+                    <RouteMap
+                      data={data}
+                      departureIndex={selectedDeparture}
+                      language={language}
+                      badgeLabel={`${shownDepartures.length > 1 ? `${selectedDeparture === 0 ? t.optionA : t.optionB} · ` : ''}${formatIst(shownDepartures[selectedDeparture].departureUtc, language)}`}
+                      selectedSegmentId={selectedSegmentId}
+                      onSelectSegment={setSelectedSegmentId}
+                    />
+                  </Suspense>
                 </div>
-              )}
-              {!suppressed && visibilityContrast && (
-                <>
-                  {visibilityContrast.headline && <p className="comparison-headline">{visibilityContrast.headline}</p>}
-                  {(data.comparison.verdict === 'no_material_difference' || data.comparison.reasons[0]) && (
-                    <p className="comparison-summary">
-                      {data.comparison.verdict === 'no_material_difference'
-                        ? t.noDenseFogDiff
-                        : (language === 'hi' ? verdictLabel(data.comparison.verdict, 'hi') : data.comparison.reasons[0])}
-                    </p>
-                  )}
-                </>
-              )}
-            </section>}
-            <TechnicalDetails data={data} language={language} />
+              </aside>
+
+              <div className="results-main-col">
+                <VerdictCard
+                  data={data}
+                  departureIndex={selectedDeparture}
+                  isCompare={showCompareResults}
+                  language={language}
+                />
+
+                <hr className="section-rule" />
+
+                <FogStrip
+                  data={data}
+                  departures={shownDepartures}
+                  language={language}
+                  selectedDeparture={selectedDeparture}
+                  selectedSegmentId={selectedSegmentId}
+                  onSelectDeparture={setSelectedDeparture}
+                  onSelectSegment={setSelectedSegmentId}
+                />
+
+                <hr className="section-rule" />
+
+                {selected && (
+                  <details className="details-accordion">
+                    <summary>{t.detailsTitle}</summary>
+                    <dl className="details-meta-grid">
+                      <div><dt>{t.selectedRoute}</dt><dd>{routeOriginName} → {routeDestName}</dd></div>
+                      <div><dt>{t.totalDistance}</dt><dd className="tabular-num">{km(data.route.totalDistanceM)}</dd></div>
+                      <div><dt>{t.departure}</dt><dd className="tabular-num">{formatIst(selected.departureUtc, language)}</dd></div>
+                      <div><dt>{t.arrival}</dt><dd className="tabular-num">{formatIst(selected.arrivalUtc, language)}</dd></div>
+                      {data.requestId && <div><dt>Request ID</dt><dd className="tabular-num">{data.requestId}</dd></div>}
+                    </dl>
+                    {data.limitations.length > 0 && (
+                      <ul className="details-limitations">
+                        {data.limitations.map((item) => <li key={item}>{item}</li>)}
+                      </ul>
+                    )}
+                    <table className="band-table" aria-label={t.detailsTitle}>
+                      <tbody>
+                        {buildBandBreakdown(selected.totals.byBandM, selected.totals.totalM, language).map((row) => (
+                          <tr key={row.band}>
+                            <td>
+                              <span className="band-dot" style={{ backgroundColor: BAND_COLORS[row.band] }} aria-hidden="true" />
+                              {bandLabel(row.band, language)}
+                            </td>
+                            <td className="tabular-num">{row.kmText}</td>
+                            <td className="tabular-num">{row.pct}%</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </details>
+                )}
+
+                {showCompareResults && shownDepartures.length > 1 && (
+                  <>
+                    <hr className="section-rule" />
+                    <section className="compare-section" aria-label={t.comparison}>
+                      <h3>{t.comparison}</h3>
+                      {suppressed ? (
+                        <p className="compare-suppressed">{t.suppress} {t.suppressHelp}</p>
+                      ) : (() => {
+                        const [depA, depB] = shownDepartures
+                        const fogA = depA.totals.lowerVisibilityM ?? 0
+                        const fogB = depB.totals.lowerVisibilityM ?? 0
+                        const hazyA = depA.totals.byBandM.m1000_5000 ?? 0
+                        const hazyB = depB.totals.byBandM.m1000_5000 ?? 0
+                        const clearA = depA.totals.byBandM.ge5000 ?? 0
+                        const clearB = depB.totals.byBandM.ge5000 ?? 0
+                        return (
+                          <table className="compare-table">
+                            <thead>
+                              <tr>
+                                <th scope="col" />
+                                <th scope="col">
+                                  <button type="button" className={`col-head-btn${selectedDeparture === 0 ? ' active' : ''}`} onClick={() => setSelectedDeparture(0)}>
+                                    {t.optionA} ({formatIst(depA.departureUtc, language)})
+                                  </button>
+                                </th>
+                                <th scope="col">
+                                  <button type="button" className={`col-head-btn${selectedDeparture === 1 ? ' active' : ''}`} onClick={() => setSelectedDeparture(1)}>
+                                    {t.optionB} ({formatIst(depB.departureUtc, language)})
+                                  </button>
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <tr>
+                                <th scope="row">{t.fogKmCol}</th>
+                                <td className="tabular-num">{km(fogA)}{fogA < fogB && <span className="better-tag"> · {t.better}</span>}</td>
+                                <td className="tabular-num">{km(fogB)}{fogB < fogA && <span className="better-tag"> · {t.better}</span>}</td>
+                              </tr>
+                              <tr>
+                                <th scope="row">{t.hazyKmCol}</th>
+                                <td className="tabular-num">{km(hazyA)}{hazyA < hazyB && <span className="better-tag"> · {t.better}</span>}</td>
+                                <td className="tabular-num">{km(hazyB)}{hazyB < hazyA && <span className="better-tag"> · {t.better}</span>}</td>
+                              </tr>
+                              <tr>
+                                <th scope="row">{t.clearKmCol}</th>
+                                <td className="tabular-num">{km(clearA)}{clearA > clearB && <span className="better-tag"> · {t.better}</span>}</td>
+                                <td className="tabular-num">{km(clearB)}{clearB > clearA && <span className="better-tag"> · {t.better}</span>}</td>
+                              </tr>
+                              <tr>
+                                <th scope="row">{t.arrivalCol}</th>
+                                <td className="tabular-num">{formatIst(depA.arrivalUtc, language)}</td>
+                                <td className="tabular-num">{formatIst(depB.arrivalUtc, language)}</td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        )
+                      })()}
+                    </section>
+                  </>
+                )}
+
+                {data.dataMode === 'live' && (
+                  <>
+                    <hr className="section-rule" />
+                    <WindowsChart
+                      data={data}
+                      dateIst={departureA.slice(0, 10)}
+                      language={language}
+                      onSelectTime={handleSelectSweepTime}
+                    />
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="mobile-sticky-bar">
+              <button type="button" className="mobile-bar-secondary" onClick={scrollToPlanner}>
+                {t.changeTime}
+              </button>
+              <button type="button" className="mobile-bar-primary" onClick={() => void shareResults()}>
+                {shareStatus === 'copied' ? t.copied : t.share}
+              </button>
+            </div>
           </section>
         )}
       </main>
-      <footer className="powered-footer site-footer">
-        <span>{t.poweredBy}</span>
+
+      <footer className="site-footer">
+        <p className="footer-disclaimer">{t.disclaimer}</p>
+        <p className="footer-credits">{t.credits}</p>
+        <button
+          type="button"
+          className="footer-motion-toggle"
+          aria-pressed={reduceBgMotion}
+          onClick={toggleReduceBgMotion}
+        >
+          {t.reduceBgMotion}{reduceBgMotion ? ' ✓' : ''}
+        </button>
       </footer>
     </div>
+    </>
   )
 }
 

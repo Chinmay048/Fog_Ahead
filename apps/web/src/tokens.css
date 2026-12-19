@@ -1,0 +1,51 @@
+:root {
+  /* Colors */
+  --bg-page: #FAF8F4;
+  --bg-surface: #FFFFFF;
+  --border-hairline: #E7E2D9;
+  --text-ink: #1D2327;
+  --text-secondary: #5B6469;
+  --accent: #1F4E5A;
+  --accent-hover: #173B44;
+  --on-accent: #FFFFFF;
+
+  /* Semantic visibility colors */
+  --vis-clear: #2F8F6B;
+  --vis-hazy: #D9A441;
+  --vis-fog: #C8553D;
+  --vis-dense-fog: #7A1F33;
+  --vis-unknown: #B8BEC2;
+
+  /* Typography */
+  --font-sans: "Inter", "Noto Sans", "Noto Sans Devanagari", "Nirmala UI", system-ui, -apple-system, sans-serif;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --text-2xl: 40px;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --leading-base: 1.5;
+
+  /* Radii */
+  --radius-control: 10px;
+  --radius-card: 12px;
+  --radius-pill: 9999px;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Layout & Touch */
+  --touch-min: 48px;
+  --focus-ring: 2px solid var(--accent);
+  --transition-fast: 150ms ease;
+  --shadow-sticky: 0 -2px 10px rgba(29, 35, 39, 0.06);
+  --home-max-width: 640px;
+  --results-max-width: 1200px;
+}

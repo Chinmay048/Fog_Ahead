@@ -1,12 +1,27 @@
-:root {
-  font-family: Inter, "Noto Sans Devanagari", system-ui, sans-serif;
-  color: #172033;
-  background: #f4f7fb;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-}
 * { box-sizing: border-box; }
-html, body { margin: 0; max-width: 100%; overflow-x: hidden; }
+html, body {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: clip;
+  background: var(--bg-page);
+  color: var(--text-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+}
 body { min-width: 320px; }
 button, input, select { font: inherit; }
 button, select { cursor: pointer; }
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
