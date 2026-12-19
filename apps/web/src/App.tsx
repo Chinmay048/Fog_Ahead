@@ -3,7 +3,7 @@ import type { AnalyzeResponse, Place } from '@fogahead/contracts'
 import { analyze, loadFixture } from './services/analyzeApi'
 import { RouteMap } from './components/RouteMap'
 import { defaultIstDepartures, formatIst, istInputToUtcIso, utcIsoToIstInput } from './lib/format'
-import { shouldSuppressComparison } from './lib/comparison'
+import { shouldSuppressComparison, summarizeVisibilityContrast } from './lib/comparison'
 import { BAND_COLORS, bandLabel, buildBandBreakdown, formatKm, verdictLabel, warningText, type Language } from './lib/bands'
 import './App.css'
 
@@ -26,7 +26,7 @@ const copy = {
     etaNotice: 'Arrival times are approximated.', unable: 'Unable to show analysis',
     openComplete: 'Open complete sample', dataSource: 'Data source & freshness',
     provider: 'Provider', routeSource: 'Route source', routeBadge: 'Fallback / approx. ETA', etaBadge: 'Approx. ETA', warnings: 'Warnings', limitationsTitle: 'About this forecast', fetched: 'Fetched', window: 'Coverage window', notSupplied: 'Not supplied',
-    below: 'below 1 km visibility', routeMap: 'Route visibility map', legend: 'Map legend',
+    below: 'below 1 km visibility', at1To5: 'at 1 to 5 km visibility', noDenseFogDiff: 'Dense fog (below 1 km): no difference forecast', routeMap: 'Route visibility map', legend: 'Map legend',
     under200: 'Under 200 m', m200: '200–500 m', m500: '500–1,000 m', m1000: '1–5 km', over5000: '5 km or more',
     recommended: 'Lower forecast exposure', unknownsAreNotGood: 'Unknown areas are not known to be safe.',
     bandBreakdown: 'Visibility band breakdown', bandHeader: 'Band', distanceHeader: 'Distance', shareHeader: 'Share',
@@ -47,7 +47,7 @@ const copy = {
     etaNotice: 'आगमन समय अनुमानित है।', unable: 'विश्लेषण नहीं दिखाया जा सका',
     openComplete: 'पूर्ण नमूना खोलें', dataSource: 'डेटा स्रोत और ताज़गी',
     provider: 'प्रदाता', routeSource: 'मार्ग स्रोत', routeBadge: 'फ़ॉलबैक / अनुमानित ETA', etaBadge: 'अनुमानित ETA', warnings: 'चेतावनियाँ', limitationsTitle: 'इस पूर्वानुमान के बारे में', fetched: 'प्राप्त समय', window: 'उपलब्धता अवधि', notSupplied: 'उपलब्ध नहीं',
-    below: '1 किलोमीटर से कम दृश्यता', routeMap: 'मार्ग दृश्यता मानचित्र', legend: 'मानचित्र संकेत',
+    below: '1 किलोमीटर से कम दृश्यता', at1To5: '1 से 5 किमी दृश्यता में', noDenseFogDiff: 'घना कोहरा (1 किमी से कम): कोई अंतर अनुमानित नहीं', routeMap: 'मार्ग दृश्यता मानचित्र', legend: 'मानचित्र संकेत',
     under200: '200 मीटर से कम', m200: '200–500 मीटर', m500: '500–1,000 मीटर', m1000: '1–5 किमी', over5000: '5 किमी या अधिक',
     recommended: 'कम पूर्वानुमान जोखिम', unknownsAreNotGood: 'अज्ञात क्षेत्र सुरक्षित होने के रूप में नहीं माने जाते।',
     bandBreakdown: 'दृश्यता श्रेणी विवरण', bandHeader: 'श्रेणी', distanceHeader: 'दूरी', shareHeader: 'हिस्सा',
@@ -91,6 +91,7 @@ function App() {
 
   const selected = data?.departures[selectedDeparture]
   const suppressed = data ? shouldSuppressComparison(data) : false
+  const visibilityContrast = data ? summarizeVisibilityContrast(data, language) : null
   const km = (metres: number) => formatKm(metres, language)
   const limitations = language === 'hi'
     ? ['पूर्वानुमान दृश्यता मॉडल का परिणाम है, सड़क पर वास्तविक दृश्यता नहीं।', 'मॉडल का क्षेत्र सड़क से बड़ा हो सकता है; मान अनुमानित क्षेत्रीय मान हैं।', 'अनुमानित आगमन समय अनुमानित हैं।', 'अज्ञात का अर्थ है उपयोग योग्य पूर्वानुमान नहीं, सुरक्षित नहीं।']
@@ -155,11 +156,13 @@ function App() {
                   {data.departures.map((d, i) => {
                     const recommended = (data.comparison.verdict === 'A_lower_forecast_exposure' && i === 0) || (data.comparison.verdict === 'B_lower_forecast_exposure' && i === 1)
                     const breakdown = buildBandBreakdown(d.totals.byBandM, d.totals.totalM, language)
+                    const summary = visibilityContrast?.departures[i]
                     return <article className={recommended ? 'recommended' : ''} key={d.departureUtc}>
                       <div className="card-heading"><p>{i === 0 ? t.departureA : t.departureB}</p>{recommended && <strong>{t.recommended}</strong>}</div>
                       <b className="card-time">{formatIst(d.departureUtc, language)}</b>
                       <dl><div><dt>{t.lower}</dt><dd>{km(d.totals.lowerVisibilityM)}</dd></div><div><dt>{t.coverage}</dt><dd>{Math.round(d.totals.coverage * 100)}%</dd></div><div><dt>{t.unknown}</dt><dd>{km(d.totals.unknownM)}</dd></div></dl>
-                      <span className="below-text">{km(d.totals.lowerVisibilityM)} {t.below}</span>
+                      <span className="below-text">{km((summary?.below1Km ?? 0) * 1000)} {t.below}</span>
+                      <span className="below-text">{km((summary?.at1To5Km ?? 0) * 1000)} {t.at1To5} ({summary?.at1To5Pct ?? 0}%)</span>
                       <div className="band-bar" role="img" aria-label={`${i === 0 ? t.departureA : t.departureB}: ${t.bandBreakdown}`}>
                         {breakdown.filter((row) => row.pct > 0).map((row) => (
                           <span key={row.band} className={`band-seg band-${row.band}`} style={{ width: `${row.pct}%`, backgroundColor: BAND_COLORS[row.band] }} title={`${bandLabel(row.band, language)}: ${row.kmText} (${row.pct}%)`} />
@@ -181,7 +184,18 @@ function App() {
                   })}
                 </div>
               )}
-              {!suppressed && data.comparison.reasons[0] && <p className="comparison-summary">{language === 'hi' ? verdictLabel(data.comparison.verdict, 'hi') : data.comparison.reasons[0]}</p>}
+              {!suppressed && visibilityContrast && (
+                <>
+                  {visibilityContrast.headline && <p className="comparison-headline">{visibilityContrast.headline}</p>}
+                  {(data.comparison.verdict === 'no_material_difference' || data.comparison.reasons[0]) && (
+                    <p className="comparison-summary">
+                      {data.comparison.verdict === 'no_material_difference'
+                        ? t.noDenseFogDiff
+                        : (language === 'hi' ? verdictLabel(data.comparison.verdict, 'hi') : data.comparison.reasons[0])}
+                    </p>
+                  )}
+                </>
+              )}
             </section>
 
             <section className="provenance">
