@@ -1,0 +1,47 @@
+Release Hygiene Check — 2026-12-19 (Task T13)
+================================================
+
+1. Clean-Clone Verification
+---------------------------
+Target: $env:TEMP\fogahead-clean (cloned from E:\Fog_Ahead HEAD, then deleted)
+VITE_API_BASE_URL: https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com
+
+- npm ci: PASS (added 269 packages, audited 280 packages in 11s)
+- npm run typecheck: PASS (tsc -b, exit 0)
+- npm test: PASS (Test Files: 9 passed (9); Tests: 78 passed (78); duration 1.37s)
+  - apps/web/src/lib/comparison.test.ts: 5 passed
+  - apps/web/src/lib/bands.test.ts: 5 passed
+  - packages/engine/test/engine.test.ts: 11 passed
+  - apps/web/src/lib/format.test.ts: 3 passed
+  - apps/api/test/validate.test.ts: 15 passed
+  - apps/api/test/weather.test.ts: 10 passed
+  - packages/engine/test/edge.test.ts: 19 passed
+  - apps/api/test/routing.test.ts: 5 passed
+  - apps/api/test/handler.test.ts: 5 passed
+- npm run build: PASS (tsc -b, exit 0)
+- npm run build -w apps/web: PASS (tsc -b && vite build, 25 modules, built in 404ms, exit 0)
+- Temp folder cleanup: deleted
+
+2. Secrets & .env Scan
+----------------------
+Patterns checked: 12-digit AWS account IDs (\b\d{12}\b), AKIA keys, private keys (BEGIN .* PRIVATE KEY), tokens (ghp_, github_pat_, xox-, AIza, aws_secret_access_key), .env files.
+- Tracked .env files: .env.example, apps/web/.env.example (templates only)
+- Working-tree .env files: .env.example, apps/web/.env.example (templates only)
+- Working-tree secret hits: 0 (unredacted: 0)
+- Full git log -p history secret hits: 0 (unredacted: 0)
+
+3. Repo-Clock Check
+-------------------
+Threshold: after 2026-12-17T08:00+05:30
+Command: git log --reverse --format="%h %aI %an %s" | Select-Object -First 3
+- 1d4f4ad 2026-12-17T11:10:29+05:30 Chinmay Soni docs: problem statement, solution and architecture overview
+- 450edc6 2026-12-17T11:10:29+05:30 Chinmay Soni chore: agent working rules
+- 3eaaea0 2026-12-17T11:22:03+05:30 Chinmay Soni chore: scaffold workspaces, contracts and fixtures
+Result: PASS (earliest commit 2026-12-17T11:10:29+05:30 > 2026-12-17T08:00+05:30)
+
+4. Tag & Remaining Manual Checks
+--------------------------------
+- Local annotated tag `v1.0-submission`: created locally (NOT pushed; repo visibility unchanged).
+- Remaining manual steps before submission:
+  - Signed-out check of deployed app / public links
+  - Final re-read of event rules
