@@ -1,38 +1,27 @@
-:root {
-  --font-display: 'Space Grotesk', 'Noto Sans Devanagari', 'Nirmala UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  --ink-primary: #172d46;
-  --blue-primary: #476b8a;
-  --blue-muted: #63859e;
-  --mist-blue: #e8f0f5;
-  --soft-peach: #f5cfb7;
-  --warm-surface: #fff4ed;
-  --bg-page: #fafbfc;
-  --bg-card: #ffffff;
-  --bg-inset: #e8f0f5;
-  --border-ink: #dce5eb;
-  --text-primary: #172d46;
-  --text-secondary: #476b8a;
-  --text-muted: #476b8a;
-  --accent-clear: #0d9488;
-  --accent-warn: #b45309;
-  --accent-dense: #991b1b;
-  font-family: var(--font-display);
-  color: var(--text-primary);
-  background: var(--bg-page);
-  color-scheme: light;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-}
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
   max-width: 100%;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: clip;
   background: var(--bg-page);
-  color: var(--text-primary);
+  color: var(--text-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
 }
 body { min-width: 320px; }
 button, input, select { font: inherit; }
 button, select { cursor: pointer; }
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

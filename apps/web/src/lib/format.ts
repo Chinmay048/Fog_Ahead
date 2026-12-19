@@ -32,20 +32,39 @@ export function istInputToUtcIso(istInput: string): string {
   return new Date(ms).toISOString().replace('.000Z', 'Z')
 }
 
+const HI_MONTHS = [
+  'जनवरी', 'फरवरी', 'मार्च', 'अप्रैल', 'मई', 'जून',
+  'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर',
+]
+
+function hiDayPeriod(hour24: number): string {
+  if (hour24 >= 4 && hour24 < 12) return 'सुबह'
+  if (hour24 >= 12 && hour24 < 16) return 'दोपहर'
+  if (hour24 >= 16 && hour24 < 20) return 'शाम'
+  return 'रात'
+}
+
 export function formatIst(isoUtc: string, language: 'en' | 'hi' = 'en'): string {
   const date = new Date(isoUtc)
-  if (Number.isNaN(date.getTime())) return 'Unknown'
-  const formatted = new Intl.DateTimeFormat(language === 'hi' ? 'hi-IN' : 'en-IN', {
+  if (Number.isNaN(date.getTime())) return language === 'hi' ? 'जानकारी उपलब्ध नहीं' : 'Unknown'
+
+  if (language === 'hi') {
+    const ist = new Date(date.getTime() + IST_OFFSET_MS)
+    const day = ist.getUTCDate()
+    const month = HI_MONTHS[ist.getUTCMonth()]
+    const hour24 = ist.getUTCHours()
+    const minute = pad2(ist.getUTCMinutes())
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12
+    return `${day} ${month}, ${hiDayPeriod(hour24)} ${hour12}:${minute} बजे`
+  }
+
+  const formatted = new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
-    weekday: 'short',
     day: 'numeric',
     month: 'short',
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
   }).format(date).replace(' at ', ', ')
-  if (language === 'hi') {
-    return `${formatted.replace(/\bam\b/i, 'पूर्वाह्न').replace(/\bpm\b/i, 'अपराह्न')} IST`
-  }
   return `${formatted} IST`
 }

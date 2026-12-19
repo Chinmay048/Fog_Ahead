@@ -44,9 +44,9 @@ describe('buildBandBreakdown', () => {
 describe('localized helpers', () => {
   it('returns EN and HI band and verdict labels', () => {
     expect(bandLabel('lt200', 'en')).toBe('Under 200 m')
-    expect(bandLabel('unknown', 'hi')).toBe('अज्ञात')
+    expect(bandLabel('unknown', 'hi')).toBe('जानकारी उपलब्ध नहीं')
     expect(verdictLabel('B_lower_forecast_exposure', 'en')).toContain('Departure B')
-    expect(verdictLabel('B_lower_forecast_exposure', 'hi')).toContain('प्रस्थान B')
+    expect(verdictLabel('B_lower_forecast_exposure', 'hi')).toContain('समय (B)')
   })
 
   it('returns DISTANCE_DISCREPANCY warning copy and falls back for unknown codes', () => {
@@ -58,7 +58,7 @@ describe('localized helpers', () => {
   it('formats visibility in m/km or missing message', () => {
     expect(formatVisibility(450, 'en')).toBe('450 m')
     expect(formatVisibility(2500, 'en')).toBe('2.5 km')
-    expect(formatVisibility(null, 'en')).toBe('No usable forecast')
-    expect(formatVisibility(null, 'hi')).toBe('उपयोग योग्य पूर्वानुमान नहीं')
+    expect(formatVisibility(null, 'en')).toBe('No forecast available')
+    expect(formatVisibility(null, 'hi')).toBe('जानकारी उपलब्ध नहीं')
   })
 })

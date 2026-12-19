@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { AnalyzeResponse, SegmentBand, WindowsResponse } from '@fogahead/contracts'
 import { copy, type Language } from '../i18n'
-import { formatKm } from '../lib/bands'
+import { BAND_COLORS, formatKm } from '../lib/bands'
 import { IST_OFFSET_MS, utcToIstLocal } from '../lib/departure'
-import { ditherDataUrl } from '../lib/dither'
 import { formatIst } from '../lib/format'
 import { fetchWindows } from '../services/analyzeApi'
 
@@ -31,7 +30,6 @@ function dominantBand(byBandM: Record<SegmentBand, number>): SegmentBand {
 function resolveSweepDateIst(requestedDateIst: string): string {
   const nowIst = new Date(Date.now() + IST_OFFSET_MS)
   const todayIst = nowIst.toISOString().slice(0, 10)
-  // If sweeping today and morning (03:00-12:00 IST) is already in the past (>= 11:00 IST), sweep tomorrow morning
   if (requestedDateIst <= todayIst && nowIst.getUTCHours() >= 11) {
     const tomorrow = new Date(nowIst.getTime())
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1)
@@ -54,7 +52,7 @@ function formatSweepDateLabel(dateIst: string, language: Language): string {
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
-  }).format(new Date(ms)).toUpperCase()
+  }).format(new Date(ms))
 }
 
 export function WindowsChart({ data, dateIst, language, onSelectTime }: Props) {
@@ -120,12 +118,7 @@ export function WindowsChart({ data, dateIst, language, onSelectTime }: Props) {
   }
 
   if (status === 'error' || !windows) {
-    return (
-      <section className="windows-card">
-        <p className="section-kicker">{t.windowsTitle} · {dateBadge}</p>
-        <p className="windows-muted">{t.windowsUnavailable}</p>
-      </section>
-    )
+    return null
   }
 
   const maxExposureM = Math.max(
@@ -134,6 +127,7 @@ export function WindowsChart({ data, dateIst, language, onSelectTime }: Props) {
     windows.route.totalDistanceM * 0.25,
   )
   const bestUtc = windows.recommendation.bestDepartureUtc
+  const minCoverage = 0.5
 
   return (
     <section
@@ -144,10 +138,13 @@ export function WindowsChart({ data, dateIst, language, onSelectTime }: Props) {
         <div>
           <p className="section-kicker">{t.windowsTitle} · {dateBadge}</p>
           <h2>{windows.recommendation.status === 'no_material_difference' ? t.windowsNoDiff : windows.recommendation.reason}</h2>
+          <p className="windows-metric-note">
+            {t.windowsReducedLabel} · {language === 'hi' ? 'नीचे दी गई पट्टी पर क्लिक करके प्रस्थान चुनें' : 'Click any bar to inspect that departure'}
+          </p>
         </div>
         {windows.recommendation.bestDepartureIstLabel && (
           <span className="windows-best-pill">
-            {t.windowsBest}: <b className="mono-num">{windows.recommendation.bestDepartureIstLabel}</b>
+            {t.windowsBest}: <b className="tabular-num">{windows.recommendation.bestDepartureIstLabel}</b>
           </span>
         )}
       </div>
@@ -156,36 +153,64 @@ export function WindowsChart({ data, dateIst, language, onSelectTime }: Props) {
         <p className="windows-reason">{windows.recommendation.reason}</p>
       )}
 
-      <div className="windows-bars" role="group" aria-label={`${t.windowsTitle}, ${windows.departures.length} departures`}>
-        {windows.departures.map((dep) => {
-          const isBest = bestUtc === dep.departureUtc
-          const pct = Math.max(4, Math.round((dep.reducedVisibilityM / maxExposureM) * 100))
-          const band = dominantBand(dep.byBandM)
-          const timeShort = formatIst(dep.departureUtc, language).replace(/.*,\s*/, '').replace(' IST', '')
-          const localVal = utcToIstLocal(dep.departureUtc)
-          return (
-            <button
-              type="button"
-              className={`windows-bar-col${isBest ? ' is-best' : ''}`}
-              key={dep.departureUtc}
-              title={`${dep.departureIstLabel} · ${t.windowsReducedLabel}: ${formatKm(dep.reducedVisibilityM, language)} · ${t.windowsLowerLabel}: ${formatKm(dep.lowerVisibilityM, language)}`}
-              aria-label={`${dep.departureIstLabel}: ${formatKm(dep.reducedVisibilityM, language)}`}
-              onClick={() => onSelectTime?.(localVal)}
-            >
-              <span className="windows-bar-val mono-num">{formatKm(dep.reducedVisibilityM, language)}</span>
-              <div className="windows-bar-track">
-                <div
-                  className="windows-bar-fill"
-                  style={{
-                    height: `${pct}%`,
-                    backgroundImage: `url("${ditherDataUrl(band)}")`,
-                  }}
-                />
-              </div>
-              <span className="windows-bar-time mono-num">{timeShort}</span>
-            </button>
-          )
-        })}
+      <div className="windows-chart-frame">
+        <div className="windows-y-scale" aria-hidden="true">
+          <span className="tabular-num">{formatKm(Math.round(maxExposureM), language)}</span>
+          <span className="tabular-num">{formatKm(Math.round(maxExposureM / 2), language)}</span>
+          <span className="tabular-num">0</span>
+        </div>
+        <div className="windows-bars-scroll">
+          <div className="windows-bars" role="group" aria-label={`${t.windowsTitle}, ${windows.departures.length} departures`}>
+            {windows.departures.map((dep, idx) => {
+              const isBest = bestUtc === dep.departureUtc
+              const isUnavailable = dep.coverage < minCoverage || dep.coverage === 0
+              const isZero = !isUnavailable && dep.reducedVisibilityM === 0
+              const pct = isUnavailable
+                ? 0
+                : isZero
+                  ? 0
+                  : Math.max(5, Math.round((dep.reducedVisibilityM / maxExposureM) * 100))
+              const band = dominantBand(dep.byBandM)
+              const timeShort = formatIst(dep.departureUtc, language).replace(/.*,\s*/, '').replace(' IST', '')
+              const localVal = utcToIstLocal(dep.departureUtc)
+              const showTimeLabel = idx % 2 === 0 || idx === windows.departures.length - 1 || isBest
+              const band1To5M = dep.byBandM.m1000_5000 ?? 0
+
+              return (
+                <button
+                  type="button"
+                  className={`windows-bar-col${isBest ? ' is-best' : ''}${isUnavailable ? ' is-unavailable' : ''}${isZero ? ' is-zero' : ''}`}
+                  key={dep.departureUtc}
+                  title={`${dep.departureIstLabel} · ${t.windowsReducedLabel}: ${isUnavailable ? t.unknownLabel : formatKm(dep.reducedVisibilityM, language)} (1–5 km: ${formatKm(band1To5M, language)}, ${t.windowsLowerLabel}: ${formatKm(dep.lowerVisibilityM, language)})`}
+                  aria-label={`${dep.departureIstLabel}: ${isUnavailable ? t.unknownLabel : formatKm(dep.reducedVisibilityM, language)}`}
+                  onClick={() => onSelectTime?.(localVal)}
+                >
+                  <span className="windows-bar-val tabular-num">
+                    {isUnavailable ? '—' : isZero ? '0' : `${Math.round(dep.reducedVisibilityM / 1000)}`}
+                  </span>
+                  <div className="windows-bar-track">
+                    {isUnavailable ? (
+                      <div className="windows-bar-unavailable" />
+                    ) : isZero ? (
+                      <div className="windows-bar-zero" />
+                    ) : (
+                      <div
+                        className="windows-bar-fill"
+                        style={{
+                          height: `${pct}%`,
+                          backgroundColor: BAND_COLORS[band],
+                        }}
+                      />
+                    )}
+                  </div>
+                  <span className={`windows-bar-time tabular-num${showTimeLabel ? '' : ' is-minor'}`}>
+                    {timeShort}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
       </div>
     </section>
   )
