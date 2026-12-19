@@ -1,6 +1,6 @@
 # Member 1 Handoff (Backend, API & AWS Infra)
 
-- **Current `HEAD` SHA at handoff prep:** `417e85d` (updated with Phase A-D commits in this branch)
+- **Current `HEAD` SHA at handoff prep:** `72fccd735d73a97bf781cfcb00fab6e9309a423b` (`main`)
 - **Live API URL:** `https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com`
 - **Stack / Region:** `fogahead-api` / `ap-south-1` (AWS CLI profile `fogahead`)
 - **Backup Owner:** PENDING confirmation

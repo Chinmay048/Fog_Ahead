@@ -19,3 +19,4 @@
 | Antigravity (Gemini 4 Hydrogen) | Clarify ETA badge, add About this forecast disclosure, enable MapLibre attributionControl, gitignore amplify.jsonc, update README, push and verify Amplify | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Add 6-band breakdown table/bar, interactive map segment details, web unit tests, and sync PROVIDERS/DECISIONS/DATA_QUALITY docs | 2026-12-18 |
 | Antigravity (Gemini 4 Hydrogen) | Highlight 1 to 5 km reduced-visibility contrast in comparison helper, UI (EN + HI), and unit tests | 2026-12-19 |
+| Antigravity (Gemini Helium) | Release hygiene check (clean-clone + secrets scan + repo-clock), API soak test, live Amplify bundle check + Vite build guard, recorded fixture policy docs, CREDITS.md, and handoff SHA updates | 2026-12-19 |

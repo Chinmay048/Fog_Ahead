@@ -7,6 +7,7 @@
 | API & Infra | Deployed | Stack `fogahead-api` in `ap-south-1` (`https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com`); CORS allows `http://localhost:5173` and `https://fog-ahead.amplify.app`; smoke 10/10 PASS via `pwsh`; soak 30/30 seq + 10/10 burst PASS (`docs/evidence/soak-2026-12-19.txt`) |
 | Web & Hosting | Deployed | Amplify Gen 3 app `fog-ahead` (`https://fog-ahead.amplify.app`); live JS bundle `/assets/index--vLWQghE.js` verified containing API URL (`true`); `vite.config.ts` guards production builds unless `ALLOW_NO_API=1` |
 | Release Hygiene | PASS | Clean-clone build/test 78/78 PASS, 0 secrets in working tree or git history (`docs/evidence/release-check-2026-12-19.txt`) |
+| Credits & Handoff | Updated | Root `CREDITS.md` created; 40-char SHAs populated in `docs/handoff/member-{1,2,3}.md` (Member 2 `707f822` PENDING push to `origin/feat/m2-web`, not merged) |
 | Repo-clock audit | PASS | First commit `1d4f4ad` at `2026-12-17T11:10:29+05:30` (after `2026-12-17T08:00+05:30`) |
 
 ## Pending Manual / Team Checks

@@ -1,6 +1,7 @@
 # Member 2 Handoff (Frontend & Hosting)
 
-- **Current `HEAD` SHA at handoff prep:** `417e85d` (updated with Phase A-D commits in this branch)
+- **Current `HEAD` SHA at handoff prep:** `72fccd735d73a97bf781cfcb00fab6e9309a423b` (`main`)
+- **Member 2 branch commit:** `707f822` — **PENDING push to `origin/feat/m2-web`** (NOT merged)
 - **Live Frontend URL:** `https://fog-ahead.amplify.app`
 - **Amplify Gen 3 App:** `fog-ahead` (`ap-south-1`, `production` env)
 - **Backup Owner:** PENDING confirmation
