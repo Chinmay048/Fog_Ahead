@@ -244,6 +244,22 @@ export function createHandler(deps: HandlerDeps = {}) {
 
       routeSource = routeRes.route.source;
 
+      const MAX_ROUTE_DISTANCE_M = 600_000;
+      if (
+        routeRes.route.totalDistanceM !== null &&
+        routeRes.route.totalDistanceM > MAX_ROUTE_DISTANCE_M
+      ) {
+        const routeKm = Math.round(routeRes.route.totalDistanceM / 1000);
+        const errRes = makeErrorResponse(
+          requestId,
+          "INVALID_REQUEST",
+          `Route distance (${routeKm} km) exceeds the 600 km limit.`
+        );
+        statusCode = errRes.statusCode;
+        errorCode = errRes.body.error.code;
+        return jsonResponse(statusCode, errRes.body);
+      }
+
       const engineStart0 = nowMsFn();
       const plan = planSamples(routeRes.route, cfg);
       const planMs = Math.max(0, nowMsFn() - engineStart0);

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { locations } from '../config/locations'
 import { canShowCompareResults, parseAppSearch, serializeAppSearch, shareOrCopy, visibleDepartures } from './urlState'
 
-const places = ['delhi-kashmere-gate', 'agra-fort']
+const places = locations.map((place) => place.id)
 const fallback = {
   mode: 'single' as const,
   origin: 'delhi-kashmere-gate',
@@ -10,6 +11,41 @@ const fallback = {
   timeB: '2026-12-18T10:00',
   lang: 'en' as const,
 }
+
+describe('curated locations & URL state', () => {
+  it('exposes all 8 curated fog-belt landmarks with default Delhi -> Agra first', () => {
+    expect(places).toEqual([
+      'delhi-kashmere-gate',
+      'agra-fort',
+      'lucknow-charbagh',
+      'chandigarh-isbt-17',
+      'jaipur-sindhi-camp',
+      'amritsar-junction',
+      'bareilly-junction',
+      'kanpur-central',
+    ])
+  })
+
+  it('round-trips new landmark IDs through serializeAppSearch and parseAppSearch', () => {
+    for (const [origin, dest] of [
+      ['bareilly-junction', 'lucknow-charbagh'],
+      ['chandigarh-isbt-17', 'jaipur-sindhi-camp'],
+      ['amritsar-junction', 'kanpur-central'],
+    ] as const) {
+      const state = {
+        demo: false,
+        mode: 'compare' as const,
+        origin,
+        dest,
+        time: '2026-12-20T06:00',
+        timeB: '2026-12-20T09:30',
+        lang: 'en' as const,
+      }
+      const query = serializeAppSearch(state)
+      expect(parseAppSearch(query, places, fallback)).toEqual(state)
+    }
+  })
+})
 
 describe('URL state', () => {
   it('hydrates mode, places, time, lang and demo', () => {

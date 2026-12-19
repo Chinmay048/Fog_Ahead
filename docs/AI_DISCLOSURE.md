@@ -33,3 +33,4 @@
 | Antigravity (Gemini Helium) | Release hygiene check (clean-clone + secrets scan + repo-clock), API soak test, live Amplify bundle check + Vite build guard, recorded fixture policy docs, CREDITS.md, and handoff SHA updates | 2026-12-19 |
 | Antigravity (Gemini Helium) | T3 recorded scenario capture, badge, and test (`0eb4893`); T13 final release hygiene check on `main` | 2026-12-19 |
 | Antigravity (Gemini Hydrogen) | T1 merge of feat/m2-web into main preserving T2/T3/T4 fixes and Member 2 web features | 2026-12-19 |
+| Antigravity (Gemini Hydrogen) | Add 8 OSM-verified fog-belt landmarks, 600 km route cap, tests, and docs/CORRIDORS.md | 2026-12-19 |

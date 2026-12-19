@@ -223,6 +223,42 @@ describe("lambda handler", () => {
     expect(body.comparison.verdict).toBe("suppressed_insufficient_coverage");
   });
 
+  it("rejects routes over 600 km with 400 INVALID_REQUEST before fetching weather", async () => {
+    const { handler, fetchWeatherFn } = makeLiveDeps({
+      routeRes: {
+        ok: true,
+        route: {
+          routeId: "amritsar-lucknow-v1",
+          source: "amazon-location-routes-v2",
+          coordinates: [
+            [74.8671, 31.6332],
+            [77.5, 29.0],
+            [80.9231, 26.8324],
+          ],
+          totalDistanceM: 600_001,
+          totalDurationS: 36_000,
+        },
+        sourceLabel: "Amazon Location Service Routes (CalculateRoutes)",
+        attribution: "Amazon Location Service",
+        calculatedAtUtc: NOW,
+        warnings: [],
+      },
+    });
+    const res = await handler(
+      postAnalyze({
+        ...REQUEST_FIXTURE,
+        originId: "amritsar-junction",
+        destinationId: "lucknow-charbagh",
+        dataMode: "live",
+      })
+    );
+    expect(res.statusCode).toBe(400);
+    const body = JSON.parse(res.body) as ErrorResponse;
+    expect(body.error.code).toBe("INVALID_REQUEST");
+    expect(body.error.message).toContain("600 km");
+    expect(fetchWeatherFn).not.toHaveBeenCalled();
+  });
+
   it("reaches every ErrorCode and never throws on malformed events", async () => {
     // INVALID_REQUEST, UNKNOWN_PLACE, DEPARTURE_OUT_OF_RANGE
     const { handler } = makeLiveDeps();
