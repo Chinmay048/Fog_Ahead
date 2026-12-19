@@ -38,8 +38,8 @@ async function main() {
   const recorded: AnalyzeResponse = {
     ...live,
     dataMode: "recorded",
-    provenance: {
-      ...live.provenance,
+    forecast: {
+      ...live.forecast,
       mode: "recorded",
       recordedProvenance: {
         capturedAtUtc,

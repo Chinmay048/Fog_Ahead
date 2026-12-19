@@ -157,8 +157,8 @@ describe("lambda handler", () => {
           ? {
               ...MOCK_FIXTURE,
               dataMode: "recorded",
-              provenance: {
-                ...MOCK_FIXTURE.provenance,
+              forecast: {
+                ...MOCK_FIXTURE.forecast,
                 mode: "recorded",
                 recordedProvenance: {
                   capturedAtUtc: "2026-12-19T07:00:00Z",
@@ -174,7 +174,9 @@ describe("lambda handler", () => {
     expect(recOk.statusCode).toBe(200);
     const recBody = JSON.parse(recOk.body) as AnalyzeResponse;
     expect(recBody.dataMode).toBe("recorded");
-    expect(recBody.provenance.recordedProvenance?.capturedAtUtc).toBe("2026-12-19T07:00:00Z");
+    expect(recBody.forecast.mode).toBe("recorded");
+    expect(recBody.forecast.recordedProvenance?.capturedAtUtc).toBe("2026-12-19T07:00:00Z");
+    expect("provenance" in recBody).toBe(false);
     expect(recBody.warnings.some((w) => w.code === "SAMPLE_DATA")).toBe(true);
   });
 
