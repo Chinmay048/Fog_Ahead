@@ -12,4 +12,5 @@ apps/api/dist-lambda/
 *.key
 fixtures/raw/open-meteo.json
 fixtures/raw/routes-v2*.json
+fixtures/analyze.recorded.json
 amplify.jsonc

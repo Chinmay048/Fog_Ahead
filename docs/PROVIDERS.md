@@ -13,7 +13,7 @@
 
 ## Terms
 - Open-Meteo usage terms: PENDING (CC BY 4.0 attribution in adapter; commercial/rate-limit terms URL not yet verified)
-- Amazon Location Routes v2: AWS Service Terms (`ap-south-1`, `PricingBucket: Core` in `fixtures/raw/routes-v2.json`)
+- Amazon Location Routes v2: AWS Service Terms (https://aws.amazon.com/service-terms/ — no exact clause number claimed; `ap-south-1`, `PricingBucket: Core` in `fixtures/raw/routes-v2.json`). Local-data cleanup reminder: delete local `fixtures/analyze.recorded.json` (gitignored) and raw captures before **2027-01-18** (30 days). Clean clones of the public repo will return `404 SAMPLE_NOT_AVAILABLE` for `dataMode: "recorded"`.
 
 ## Region
 - Routing (Amazon Location Routes v2): `ap-south-1`
