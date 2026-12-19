@@ -1,5 +1,6 @@
-param(
+﻿param(
   [string]$Endpoint = "https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com/v1/analyze",
+  [string]$WindowsEndpoint = "https://t87nx3b2o8.execute-api.ap-south-1.amazonaws.com/v1/windows",
   [int]$SequentialCount = 30,
   [int]$SpacingSeconds = 4,
   [int]$BurstCount = 10,
@@ -8,6 +9,7 @@ param(
 
 $ErrorActionPreference = "Continue"
 $body = '{"schemaVersion":"1.0","originId":"delhi-kashmere-gate","destinationId":"agra-fort","departures":["2026-12-20T01:00:00Z","2026-12-20T04:30:00Z"],"dataMode":"live"}'
+$windowsBody = '{"schemaVersion":"1.0","originId":"delhi-kashmere-gate","destinationId":"agra-fort","date":"2026-12-20","startHour":5,"endHour":10,"stepMin":60}'
 
 function Redact-Text([string]$s) {
   if (-not $s) { return $s }
@@ -22,12 +24,12 @@ function Get-Percentile([double[]]$sorted, [double]$p) {
   return [Math]::Round($sorted[$idx], 0)
 }
 
-function Invoke-Probe([string]$phase, [int]$n) {
+function Invoke-Probe([string]$phase, [int]$n, [string]$url = $Endpoint, [string]$payload = $body) {
   $sw = [System.Diagnostics.Stopwatch]::StartNew()
   $status = 0
   $err = ""
   try {
-    $resp = Invoke-WebRequest -Uri $Endpoint -Method POST -ContentType "application/json" -Body $body -UseBasicParsing -TimeoutSec 30
+    $resp = Invoke-WebRequest -Uri $url -Method POST -ContentType "application/json" -Body $payload -UseBasicParsing -TimeoutSec 30
     $status = [int]$resp.StatusCode
   } catch {
     if ($_.Exception.Response) {
@@ -49,6 +51,11 @@ $seqResults = @()
 for ($i = 1; $i -le $SequentialCount; $i++) {
   $seqResults += Invoke-Probe -phase "seq" -n $i
   if ($i -lt $SequentialCount) { Start-Sleep -Seconds $SpacingSeconds }
+}
+
+$winResults = @()
+if ($WindowsEndpoint) {
+  $winResults += Invoke-Probe -phase "windows" -n 1 -url $WindowsEndpoint -payload $windowsBody
 }
 
 $burstJobs = @()
@@ -106,7 +113,10 @@ $lines = @(
 )
 $lines += Summarize "Sequential (spacing ${SpacingSeconds}s)" $seqResults
 $lines += Summarize "Parallel burst" $burstResults
-$allFail = @($seqResults + $burstResults | Where-Object { $_.Status -ne 200 })
+if ($winResults.Count -gt 0) {
+  $lines += Summarize "POST /v1/windows ($WindowsEndpoint)" $winResults
+}
+$allFail = @($seqResults + $burstResults + $winResults | Where-Object { $_.Status -ne 200 })
 $lines += ""
 if ($allFail.Count -eq 0) {
   $lines += "Failures: 0"

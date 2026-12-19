@@ -2,7 +2,7 @@
 
 **Compare the same drive at different departure times and see how many kilometres are forecast to sit in low visibility, at the moment you would actually be there.**
 
-Built during the WeMakeDevs x AWS Builder Center **Winter Hacks** (Dec 17-20, 2026). FogAhead is a deployed web application that helps drivers compare forecast visibility conditions across departure times on the same route.
+Built during the WeMakeDevs x AWS Builder Center **Winter Hacks** (Dec 17-20, 2026). FogAhead is a **non-commercial hackathon demo** (using Open-Meteo, CC BY 4.0) that helps drivers—e.g., a family leaving Delhi for Agra at dawn—compare forecast visibility conditions across departure times on the same route.
 
 - **Live application:** https://fog-ahead.amplify.app
 - **Instant sample/demo mode:** https://fog-ahead.amplify.app/?demo=1

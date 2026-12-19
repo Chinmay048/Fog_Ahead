@@ -5,7 +5,7 @@ Description: FogAhead visibility-exposure comparison API
 Parameters:
   AllowedOrigins:
     Type: CommaDelimitedList
-    Default: http://localhost:5173
+    Default: https://fog-ahead.amplify.app,http://localhost:5173
     Description: Allowed CORS origins for the web client
   MaxHorizonH:
     Type: Number
@@ -110,42 +110,6 @@ Resources:
             ApiId: !Ref FogAheadHttpApi
             Path: /v1/health
             Method: GET
-        ProxyGet:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogAheadHttpApi
-            Path: /{proxy+}
-            Method: GET
-        ProxyPost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogAheadHttpApi
-            Path: /{proxy+}
-            Method: POST
-        ProxyPut:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogAheadHttpApi
-            Path: /{proxy+}
-            Method: PUT
-        ProxyDelete:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogAheadHttpApi
-            Path: /{proxy+}
-            Method: DELETE
-        ProxyPatch:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogAheadHttpApi
-            Path: /{proxy+}
-            Method: PATCH
-        ProxyHead:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogAheadHttpApi
-            Path: /{proxy+}
-            Method: HEAD
 
 Outputs:
   ApiUrl:

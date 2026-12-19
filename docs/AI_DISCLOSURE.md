@@ -41,3 +41,4 @@
 | Antigravity (Gemini Hydrogen) | Redesign FogAhead frontend into pure-white minimalist instrument with feathered Bayer hero, zero-overlap command dock, and 2-column workspace | 2026-12-19 |
 | Antigravity (Gemini Hydrogen) | Restore Bayer hero artwork with road fallback and visibility key, fix windows sweep date, align 2-column card hierarchy and mobile layout | 2026-12-19 |
 | Antigravity (Gemini Hydrogen) | Apply Winter Dawn design system tokens, hero copy and dither palette, journey planner labels, peach advisory surface, and 60/40 map-breakdown layout | 2026-12-19 |
+- Antigravity | Replaced `/{proxy+}` catch-all in `infra/template.yaml` with explicit HTTP API routes, updated `apps/api/scripts/soak.ps1` with `-WindowsEndpoint`, and updated `README.md` and `docs/STATUS.md` | 2026-12-19
