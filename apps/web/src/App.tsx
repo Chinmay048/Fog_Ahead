@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowUpDown, Share2, X } from 'lucide-react'
-import type { AnalyzeResponse } from '@fogahead/contracts'
+import type { AnalyzeResponse, PlacePoint } from '@fogahead/contracts'
 import { copy, type Language } from './i18n'
 import { ModeToggle, type AppMode } from './components/ModeToggle'
 import { TimePresets, type TimePresetKey } from './components/TimePresets'
@@ -68,6 +68,8 @@ function App() {
   const [departureB, setDepartureB] = useState(initial.timeB)
   const [data, setData] = useState<AnalyzeResponse | null>(null)
   const [resultMode, setResultMode] = useState<AppMode | null>(null)
+  const [originPoint, setOriginPoint] = useState<PlacePoint | null>(null)
+  const [destinationPoint, setDestinationPoint] = useState<PlacePoint | null>(null)
   const [state, setState] = useState<LoadState>('empty')
   const [error, setError] = useState('')
   const [selectedDeparture, setSelectedDeparture] = useState(0)
@@ -161,7 +163,9 @@ function App() {
         const a = istLocalToUtc(depA)!
         const b = mode === 'compare' ? istLocalToUtc(departureB)! : new Date(Date.parse(a) + 60 * 60 * 1000).toISOString()
         result = await analyze({
-          schemaVersion: '1.0', originId: origin, destinationId: destination,
+          schemaVersion: '1.0',
+          ...(originPoint ? { originPoint } : { originId: origin }),
+          ...(destinationPoint ? { destinationPoint } : { destinationId: destination }),
           departures: [a, b],
         })
       }
@@ -302,14 +306,21 @@ function App() {
                 label={t.from}
                 places={locations}
                 value={origin}
-                onChange={setOrigin}
+                selectedPoint={originPoint}
+                onChange={(id) => { setOrigin(id); setOriginPoint(null) }}
+                onSelectPoint={(pt) => { setOriginPoint(pt); setOrigin('') }}
                 language={language}
               />
               <button
                 className="swap-button"
                 type="button"
                 aria-label={t.swap}
-                onClick={() => { setOrigin(destination); setDestination(origin) }}
+                onClick={() => {
+                  setOrigin(destination)
+                  setDestination(origin)
+                  setOriginPoint(destinationPoint)
+                  setDestinationPoint(originPoint)
+                }}
               >
                 <ArrowUpDown size={16} aria-hidden="true" />
               </button>
@@ -317,7 +328,9 @@ function App() {
                 label={t.to}
                 places={locations}
                 value={destination}
-                onChange={setDestination}
+                selectedPoint={destinationPoint}
+                onChange={(id) => { setDestination(id); setDestinationPoint(null) }}
+                onSelectPoint={(pt) => { setDestinationPoint(pt); setDestination('') }}
                 language={language}
               />
             </div>
@@ -332,7 +345,7 @@ function App() {
                       type="button"
                       key={corridor.label}
                       className={isActive ? 'active' : ''}
-                      onClick={() => { setOrigin(corridor.originId); setDestination(corridor.destinationId) }}
+                      onClick={() => { setOrigin(corridor.originId); setDestination(corridor.destinationId); setOriginPoint(null); setDestinationPoint(null) }}
                     >
                       {language === 'hi' ? corridor.labelHi : corridor.label}
                     </button>

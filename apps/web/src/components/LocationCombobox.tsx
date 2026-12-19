@@ -8,13 +8,14 @@ interface Props {
   label: string
   places: Place[]
   value: string
+  selectedPoint?: PlacePoint | null
   onChange: (id: string) => void
   onSelectPoint?: (point: PlacePoint) => void
   language?: Language
   icon?: ReactNode
 }
 
-export function LocationCombobox({ label, places, value, onChange, onSelectPoint, language = 'en', icon }: Props) {
+export function LocationCombobox({ label, places, value, selectedPoint = null, onChange, onSelectPoint, language = 'en', icon }: Props) {
   const id = useId()
   const listId = `${id}-list`
   const [editedQuery, setEditedQuery] = useState<string | null>(null)
@@ -23,7 +24,11 @@ export function LocationCombobox({ label, places, value, onChange, onSelectPoint
   const [remote, setRemote] = useState<PlaceSuggestion[]>([])
 
   const selectedPlace = places.find((place) => place.id === value)
-  const selectedLabel = selectedPlace ? localizePlaceName(selectedPlace.id, selectedPlace.name, language) : ''
+  const selectedLabel = selectedPoint
+    ? selectedPoint.label
+    : selectedPlace
+      ? localizePlaceName(selectedPlace.id, selectedPlace.name, language)
+      : ''
   const query = editedQuery ?? selectedLabel
 
   const q = query.trim().toLowerCase()
