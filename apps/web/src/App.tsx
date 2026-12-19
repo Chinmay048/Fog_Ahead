@@ -125,7 +125,7 @@ function App() {
 
         {state === 'ready' && data && (
           <section className="results">
-            <div className="data-banner"><strong>{data.dataMode === 'synthetic' ? t.synthetic : data.dataMode === 'recorded' ? `${t.recorded} ${data.provenance.recordedProvenance?.capturedAtUtc ? formatIst(data.provenance.recordedProvenance.capturedAtUtc, language) : data.provenance.fetchedAtUtc}` : data.dataMode}</strong><span>{data.dataMode !== 'live' ? `${t.liveNotice} · ` : ''}{t.forecastNotice}</span></div>
+            <div className="data-banner"><strong>{data.dataMode === 'synthetic' ? t.synthetic : data.dataMode === 'recorded' ? `${t.recorded} ${data.forecast.recordedProvenance?.capturedAtUtc ? formatIst(data.forecast.recordedProvenance.capturedAtUtc, language) : data.forecast.fetchedAtUtc}` : data.dataMode}</strong><span>{data.dataMode !== 'live' ? `${t.liveNotice} · ` : ''}{t.forecastNotice}</span></div>
             <div className="map-layout">
               <div className="map-column">
                 <h2 className="map-heading">{t.routeMap}</h2>
