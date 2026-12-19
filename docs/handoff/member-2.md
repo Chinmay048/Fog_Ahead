@@ -1,7 +1,7 @@
 # Member 2 Handoff (Frontend & Hosting)
 
-- **Current `HEAD` SHA at handoff prep:** `72fccd735d73a97bf781cfcb00fab6e9309a423b` (`main`)
-- **Member 2 branch commit:** `707f822` — **PENDING push to `origin/feat/m2-web`** (NOT merged)
+- **Merge commit on `main`:** `8069f68` (T1 merge of `origin/feat/m2-web`)
+- **Member 2 branch commit:** `707f822bda8691bea07938862be758179e613e4b` — merged into `main` (`8069f68`)
 - **Live Frontend URL:** `https://fog-ahead.amplify.app`
 - **Amplify Gen 3 App:** `fog-ahead` (`ap-south-1`, `production` env)
 - **Backup Owner:** PENDING confirmation
@@ -21,7 +21,7 @@ Environment variables (Amplify `production` / local `.env`):
 
 ## Known Limits & Pending Items
 
-- `apps/web/src/App.tsx` renders the 4 limitations strings inline under "Data source & freshness" rather than behind a separate "About this forecast" toggle.
+- `apps/web/src/components/TechnicalDetails.tsx` separates `Warnings` and the `About this forecast` (`limitations`) disclosure.
 - `lucide-react` is listed in `apps/web/package.json` but unused in `apps/web/src/`.
 - Amplify response headers currently include `Strict-Transport-Security` and `X-Content-Type-Options`, but lack `X-Frame-Options`, `Referrer-Policy`, and `Content-Security-Policy`.
 - Phone visual check (`V6`), Niyati's Sat/Sun availability window, and backup UI recording link (`V9`): PENDING.
