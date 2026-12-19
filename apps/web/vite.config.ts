@@ -33,8 +33,25 @@ function allowedFixturesPlugin(): Plugin {
   }
 }
 
+function requireApiBaseUrlPlugin(): Plugin {
+  return {
+    name: 'fogahead-require-api-base-url',
+    configResolved(config) {
+      if (config.command === 'build' && config.mode === 'production') {
+        const apiBaseUrl = process.env.VITE_API_BASE_URL?.trim()
+        const allowNoApi = process.env.ALLOW_NO_API === '1'
+        if (!apiBaseUrl && !allowNoApi) {
+          throw new Error(
+            'Missing VITE_API_BASE_URL for production build. Set VITE_API_BASE_URL or pass ALLOW_NO_API=1 to bypass.',
+          )
+        }
+      }
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), allowedFixturesPlugin()],
+  plugins: [react(), allowedFixturesPlugin(), requireApiBaseUrlPlugin()],
   publicDir: false,
 })
