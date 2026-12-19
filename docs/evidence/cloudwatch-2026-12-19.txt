@@ -1,0 +1,8 @@
+CloudWatch Structured Invocation Log Evidence — 2026-12-19
+==============================================================
+Log Group: /aws/lambda/fogahead-api-AnalyzeFunction-JF7GAOr3Vdfk
+Region: ap-south-1
+Query: aws logs tail "/aws/lambda/fogahead-api-AnalyzeFunction-JF7GAOr3Vdfk" --since 3h --format short --profile fogahead --region ap-south-1
+
+Sanitized Log Line (12-digit IDs redacted to <REDACTED>):
+2026-12-19T06:52:10 2026-12-19T06:52:10.329Z	a09eb552-7914-47cf-bdfd-0a963a058fd6	INFO	{"requestId":"IntwCivAhcwEJFQ=","dataMode":"live","routeSource":"amazon-location-routes-v2","status":200,"durationMs":1013,"errorCode":null}
