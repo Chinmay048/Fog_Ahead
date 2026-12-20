@@ -8,8 +8,7 @@ Built during the WeMakeDevs x AWS Builder Center **Winter Hacks** (Dec 17-20, 20
 
 - **Live application:** https://fog-ahead.amplify.app
 - **Instant sample/demo mode:** https://fog-ahead.amplify.app/?demo=1
-- **Demo video:** _[Demo video link — placeholder]_
-- **Write-up:** _[Submission write-up link — placeholder]_
+- **Demo video:** https://youtu.be/Z6F8E_ElJZo
 
 ## The problem
 
