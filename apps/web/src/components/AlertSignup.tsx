@@ -31,7 +31,7 @@ export function AlertSignup({ data, departureIso }: AlertSignupProps) {
       email: trimmed,
       departureIso,
       thresholdKm: 20,
-      ...(data.origin.id === 'origin-custom'
+      ...(data.origin.id === 'origin-custom' || data.origin.id.startsWith('pt:')
         ? {
             originPoint: {
               lat: data.origin.position[1],
@@ -40,7 +40,7 @@ export function AlertSignup({ data, departureIso }: AlertSignupProps) {
             },
           }
         : { originId: data.origin.id }),
-      ...(data.destination.id === 'destination-custom'
+      ...(data.destination.id === 'destination-custom' || data.destination.id.startsWith('pt:')
         ? {
             destinationPoint: {
               lat: data.destination.position[1],
