@@ -118,6 +118,7 @@ describe("placeSearch", () => {
     const handle = createHandler({
       weatherCache: null,
       logFn: () => {},
+      nowUtc: () => NOW,
       resolveRouteFn: async () => ({
         ok: true,
         route: {
