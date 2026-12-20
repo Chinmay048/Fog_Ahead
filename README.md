@@ -60,14 +60,15 @@ FogAhead uses AWS managed services to host the application and process route ana
 | **Amazon CloudWatch Logs** | Stores 14-day structured request logs including `cache: "hit" | "miss" | "stale" | "bypass"`. |
 | **AWS SAM** | Defines, builds and deploys the serverless backend infrastructure. |
 
-## Honesty & limitations
+## Honesty & Limitations
 
-- **Real-world sanity check:** In the live Dec 22, 2026 Delhi–Agra morning fog window, FogAhead showed `190 km` of `< 200 m` dense fog at `07:30 IST` vs `20 km` at `13:30 IST`, matching typical IMD dense-fog advisory windows on the Yamuna Expressway.
-- **Forecast != observation:** It shows **forecast** visibility from a weather model (~5.9 km grid, coarser than the road), not observed road visibility.
-- **Unknown != safe:** Anything missing, null, stale (> 360 min), or malformed counts as **unknown**, never safe.
-- **1–5 km reduced visibility vs <1 km fog:** `<1 km` bands represent dense-to-moderate fog; `1–5 km` represents reduced visibility / haze contrast.
-- **Approximate ETAs (`ETA_APPROXIMATED`):** Arrival times at segment midpoints are estimates based on route duration or fallback speed.
-- **Safety:** FogAhead does not predict accidents or declare any route safe.
+- **Forecast, not observation:** Visibility estimates come from weather-model data (~5.9 km grid) and may differ from actual road conditions.
+- **Unknown ≠ safe:** Missing, stale (>360 min), or invalid data is classified as unknown.
+- **Approximate ETAs:** Segment arrival times are estimates, not guaranteed travel times.
+- **Safety:** FogAhead does not predict accidents or declare routes safe. Follow official advisories and local conditions.
+- **Coverage:** Currently supports 8 predefined northern-India hubs and routes up to 600 km.
+- **Alert limitations:** No dedicated per-IP/email rate limiting; alert retrieval uses DynamoDB Scan, and SNS subscriptions are individual.
+- **Prototype:** This is a hackathon decision-support prototype, not a replacement for official weather warnings.
 
 ## Data modes
 
