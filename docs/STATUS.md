@@ -16,4 +16,4 @@
 - `V3` AWS cost/budget check (\$0.13 MTD in `ap-south-1`): DONE
 - `V6` Phone / mobile data test + live Places v2 ("Meerut") verification: DONE
 - Open-Meteo non-commercial hackathon demo notice: DONE
-- `V9` Demo video link / final form submission: PENDING (until uploaded)
+- `V9` Demo video link / final form submission: DONE (`https://youtu.be/Z6F8E_ElJZo`)
