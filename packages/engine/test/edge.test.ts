@@ -469,4 +469,75 @@ describe("engine edge cases and properties", () => {
       );
     }
   });
+
+  it("covers remaining forecast matching, unknown point, and freshness edges", () => {
+    const plan = planSamples(SHORT_ROUTE, DEFAULT_ENGINE_CONFIG);
+    const segment = plan.segments[0];
+
+    const makeForecast = (
+      series: ForecastTable["points"][number]["series"],
+      fetchedAtUtc = "2026-12-18T05:59:00Z",
+      modelRunTimeUtc: string | null = "2026-12-18T06:00:00Z"
+    ): ForecastTable => ({
+      fetchedAtUtc,
+      modelRunTimeUtc,
+      points: [{
+        segmentId: segment.id,
+        requested: segment.midpoint,
+        grid: segment.midpoint,
+        series,
+      }],
+    });
+
+    const run = (forecast: ForecastTable) => evaluate({
+      route: SHORT_ROUTE,
+      plan,
+      departures: ["2026-12-18T06:00:00Z", "2026-12-18T06:00:00Z"],
+      forecast,
+      nowUtc: "2026-12-18T06:00:00Z",
+      cfg: DEFAULT_ENGINE_CONFIG,
+    });
+
+    // Unsorted series: nearest timestamp must still be selected.
+    const unsorted = run(makeForecast([
+      { validUtc: "2026-12-18T07:00:00Z", visibilityM: 2500 },
+      { validUtc: "2026-12-18T06:00:00Z", visibilityM: 250 },
+    ]));
+    expect(unsorted.departures[0].assessments[0].forecastValidUtc)
+      .toBe("2026-12-18T06:00:00Z");
+
+    // Duplicate timestamps: first matching entry currently wins.
+    const duplicateTime = run(makeForecast([
+      { validUtc: "2026-12-18T06:00:00Z", visibilityM: 250 },
+      { validUtc: "2026-12-18T06:00:00Z", visibilityM: 2500 },
+    ]));
+    expect(duplicateTime.departures[0].assessments[0].visibilityM).toBe(250);
+
+    // Unknown segment IDs are ignored and do not change the result.
+    const baseForecast = makeForecast([
+      { validUtc: "2026-12-18T06:00:00Z", visibilityM: 250 },
+    ]);
+    const withExtraPoint = structuredClone(baseForecast);
+    withExtraPoint.points.push({
+      ...baseForecast.points[0],
+      segmentId: "unknown-segment-id",
+    });
+    expect(run(withExtraPoint)).toEqual(run(baseForecast));
+
+    // Exactly 24 hours old is not stale.
+    const exactly24h = run(makeForecast(
+      [{ validUtc: "2026-12-18T06:00:00Z", visibilityM: 250 }],
+      "2026-12-18T05:59:00Z",
+      "2026-12-17T06:00:00Z"
+    ));
+    expect(exactly24h.departures[0].assessments[0].status).toBe("ok");
+
+    // Future fetch and model timestamps are currently not marked stale.
+    const futureTimes = run(makeForecast(
+      [{ validUtc: "2026-12-18T06:00:00Z", visibilityM: 250 }],
+      "2026-12-18T07:00:00Z",
+      "2026-12-18T07:00:00Z"
+    ));
+    expect(futureTimes.departures[0].assessments[0].status).toBe("ok");
+  });
 });

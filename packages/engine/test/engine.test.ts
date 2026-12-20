@@ -41,7 +41,54 @@ function makeForecast(
     })),
   };
 }
+it("places segment midpoint correctly along a multi-point route", () => {
+  const route: NormalizedRoute = {
+    ...BASE_ROUTE,
+    coordinates: [
+      [0, 0],
+      [0.25, 0],
+      [1, 0],
+    ],
+    totalDistanceM: 100_000,
+  };
 
+  const plan = planSamples(route, {
+    ...DEFAULT_ENGINE_CONFIG,
+    sampleIntervalM: 25_000,
+  });
+
+  expect(plan.segments).toHaveLength(4);
+
+  // Third segment midpoint is 62.5 km along this straight route.
+  expect(plan.segments[2].midpoint[0]).toBeCloseTo(0.625, 5);
+  expect(plan.segments[2].midpoint[1]).toBeCloseTo(0, 5);
+});
+it("generates stable, zero-padded segment IDs", () => {
+  const first = planSamples(BASE_ROUTE, DEFAULT_ENGINE_CONFIG);
+  const second = planSamples(BASE_ROUTE, DEFAULT_ENGINE_CONFIG);
+
+  const ids = first.segments.map((s) => s.id);
+
+  expect(ids).toEqual(second.segments.map((s) => s.id));
+  expect(ids[0]).toBe("test-route-s000");
+  expect(ids[1]).toBe("test-route-s001");
+  expect(ids.every((id, i) => id === `test-route-s${String(i).padStart(3, "0")}`)).toBe(true);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+it("clamps route sampling interval between 2 km and 25 km", () => {
+  const shortInterval = planSamples(
+    { ...BASE_ROUTE, totalDistanceM: 100_000 },
+    { ...DEFAULT_ENGINE_CONFIG, sampleIntervalM: 500 }
+  );
+
+  const longInterval = planSamples(
+    { ...BASE_ROUTE, totalDistanceM: 100_000 },
+    { ...DEFAULT_ENGINE_CONFIG, sampleIntervalM: 100_000 }
+  );
+
+  expect(shortInterval.segments).toHaveLength(50);
+  expect(longInterval.segments).toHaveLength(4);
+});
 describe("engine core (7.3)", () => {
   it("formats IST labels and handles IST midnight crossover", () => {
     expect(formatIstLabel(Date.parse("2026-12-18T00:30:00Z"))).toBe("Fri 18 Dec, 06:00 IST");
@@ -49,6 +96,32 @@ describe("engine core (7.3)", () => {
     expect(formatIstLabel(Date.parse("2026-12-17T18:30:00Z"))).toBe("Fri 18 Dec, 00:00 IST");
   });
 
+  it("rejects invalid and non-UTC departure timestamps", () => {
+    const route = BASE_ROUTE;
+    const plan = planSamples(route, DEFAULT_ENGINE_CONFIG);
+    const forecast = makeForecast(plan, [
+      { validUtc: "2026-12-18T01:00:00Z", visibilityM: 300 },
+    ]);
+
+    for (const departure of [
+      "not-a-date",
+      "2026-13-40T01:00:00Z",
+      "2026-12-18T01:00:00",
+      "2026-12-18T01:00:00+05:30",
+      "",
+    ]) {
+      expect(() =>
+        evaluate({
+          route,
+          plan,
+          departures: [departure, departure],
+          forecast,
+          nowUtc: "2026-12-18T00:00:00Z",
+          cfg: DEFAULT_ENGINE_CONFIG,
+        })
+      ).toThrow(EngineError);
+    }
+  });
   it("handles ETA boundary times and 30-min tie to earlier hour", () => {
     const shortRoute: NormalizedRoute = {
       routeId: "short",
@@ -162,6 +235,45 @@ describe("engine core (7.3)", () => {
     expect(longPlan.segments).toHaveLength(60);
   });
 
+  it("validates coordinate numeric types and geographic boundaries", () => {
+    const validRoutes = [
+  [[-180, 0], [180, 0]],
+  [[0, -90], [0, 90]],
+  // GeoJSON permits an optional third elevation coordinate.
+  [[77.2, 28.6, 5], [77.3, 28.6]],
+];
+
+    for (const coordinates of validRoutes) {
+      expect(() =>
+        planSamples(
+          { ...BASE_ROUTE, coordinates, totalDistanceM: null },
+          DEFAULT_ENGINE_CONFIG
+        )
+      ).not.toThrow();
+    }
+
+    const invalidCoordinates: unknown[] = [
+      [[-180.001, 0], [0, 0]],
+      [[180.001, 0], [0, 0]],
+      [[0, -90.001], [0, 0]],
+      [[0, 90.001], [0, 0]],
+      [[Number.POSITIVE_INFINITY, 0], [0, 0]],
+      [[Number.NEGATIVE_INFINITY, 0], [0, 0]],
+      [[0, Number.POSITIVE_INFINITY], [0, 0]],
+      [["77.2", 28.6], [77.3, 28.6]],
+      [[77.2], [77.3, 28.6]],
+      [null, [77.3, 28.6]],
+    ];
+
+    for (const coordinates of invalidCoordinates) {
+      expect(() =>
+        planSamples(
+          { ...BASE_ROUTE, coordinates } as unknown as NormalizedRoute,
+          DEFAULT_ENGINE_CONFIG
+        )
+      ).toThrow(EngineError);
+    }
+  });
   it("classifies band boundaries with inclusive lower bounds", () => {
     const b = DEFAULT_ENGINE_CONFIG.bandsM;
     expect(classifyVisibility(0, b)).toBe("lt200");
@@ -294,6 +406,37 @@ describe("engine core (7.3)", () => {
       (w) => w.code === "DISTANCE_DISCREPANCY"
     )).toBe(true);
   });
+it("conserves route distance across continuous segments", () => {
+  const plan = planSamples(
+    { ...BASE_ROUTE, totalDistanceM: null },
+    DEFAULT_ENGINE_CONFIG
+  );
+  const segments = plan.segments;
+
+  expect(segments.length).toBeGreaterThan(0);
+  expect(segments[0].startM).toBe(0);
+
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i];
+
+    expect(segment.lengthM).toBeCloseTo(segment.endM - segment.startM, 8);
+
+    if (i > 0) {
+      expect(segment.startM).toBeCloseTo(segments[i - 1].endM, 8);
+    }
+  }
+
+  const segmentDistance = segments.reduce(
+    (sum, segment) => sum + segment.lengthM,
+    0
+  );
+
+  expect(segmentDistance).toBeCloseTo(plan.totalDistanceM, 6);
+  expect(segments[segments.length - 1].endM).toBeCloseTo(
+    plan.totalDistanceM,
+    6
+  );
+});
   it("uses valid routing spans and falls back for incomplete spans", () => {
     const route: NormalizedRoute = {
       ...BASE_ROUTE,
@@ -324,7 +467,27 @@ describe("engine core (7.3)", () => {
     expect(fallbackPlan.warnings.some(
       (w) => w.code === "ETA_APPROXIMATED"
     )).toBe(true);
+    const overlapRoute: NormalizedRoute = {
+      ...route,
+      spans: [
+        { startM: 0, endM: 60000, durationS: 6000 },
+        { startM: 50000, endM: 100000, durationS: 4000 },
+      ],
+    };
 
+    const overlapPlan = planSamples(overlapRoute, DEFAULT_ENGINE_CONFIG);
+    expect(overlapPlan.etaMethod).toBe("distance-proportional");
+
+    const reversedRoute: NormalizedRoute = {
+      ...route,
+      spans: [
+        { startM: 0, endM: 50000, durationS: 6000 },
+        { startM: 60000, endM: 50000, durationS: 4000 },
+      ],
+    };
+
+    const reversedPlan = planSamples(reversedRoute, DEFAULT_ENGINE_CONFIG);
+    expect(reversedPlan.etaMethod).toBe("distance-proportional");
     const missingRoute: NormalizedRoute = {
       ...route,
       spans: undefined,
